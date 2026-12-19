@@ -98,3 +98,161 @@ export function pctToBarX(pct) {
  * Compute full deterministic scene state at time t (0..DURATION).
  * modeOverride: null (follow story) | "outside" | "on-line"
  */
+export function evaluateState(tRaw, modeOverride = null) {
+  const t = clamp(tRaw, 0, DURATION);
+  const chapter = getChapterForTime(t);
+
+  // 1. Confidence marker percentage along the 0%–100% scale
+  let markerPct = 50;
+  if (t < 14) {
+    markerPct = lerp(50, 62, smoothstep(3, 12, t));
+  } else if (t < 30) {
+    markerPct = lerp(62, 85, smoothstep(14.5, 18.5, t));
+  } else if (t < 46) {
+    markerPct = lerp(85, 60, smoothstep(32, 42, t));
+  } else if (t < 64) {
+    const s1 = smoothstep(47.2, 51.2, t);
+    const s2 = smoothstep(53.2, 57.5, t);
+    const s3 = smoothstep(59.0, 63.0, t);
+    markerPct = 60 + (32 - 60) * s1 + (74 - 32) * s2 + (58 - 74) * s3;
+  } else if (t < 80) {
+    const tugR = smoothstep(66.5, 70.0, t);
+    const tugL = smoothstep(71.5, 74.5, t);
+    const calm = smoothstep(75.5, 79.0, t);
+    markerPct = 58 + (67 - 58) * tugR + (46 - 67) * tugL + (56 - 46) * calm;
+  } else {
+    markerPct = 56 + Math.sin((t - 80) * 0.45) * 9;
+  }
+
+  // 2. Observer stance: 0 = Outside on vantage pedestal (z=3.75), 1 = On the line (z=0.58)
+  let naturalOnLine = 0;
+  if (t >= 14 && t < 30) {
+    naturalOnLine = smoothstep(14.3, 17.5, t);
+  } else if (t >= 30 && t < 34) {
+    naturalOnLine = 1 - smoothstep(30.4, 33.8, t);
+  } else {
+    naturalOnLine = 0;
+  }
+
+  let onLineFactor = naturalOnLine;
+  if (modeOverride === "outside") onLineFactor = 0;
+  if (modeOverride === "on-line") onLineFactor = 1;
+
+  const isOnLine = onLineFactor > 0.5;
+  markerPct = clamp(markerPct, 5, 95);
+  const markerX = pctToBarX(markerPct);
+
+  const observerX = lerp(0, markerX, onLineFactor);
+  const observerZ = lerp(3.75, 0.58, onLineFactor);
+  const observerY = lerp(0.11, 0.0, onLineFactor);
+
+  // Sightline endpoints along the beam (in %)
+  const narrowLow = clamp(markerPct - 12, 0, 100);
+  const narrowHigh = clamp(markerPct + 12, 0, 100);
+  const viewLowPct = lerp(0, narrowLow, onLineFactor);
+  const viewHighPct = lerp(100, narrowHigh, onLineFactor);
+
+  // 3. Active callout / event label
+  let eventBadge = "Observing incoming claims";
+  let speechBubble = null;
+  if (t < 14) {
+    eventBadge = t < 5 ? "New information arrives" : "Initial mental estimate";
+  } else if (t < 30) {
+    eventBadge = isOnLine ? "Position fused to 85% — counter-evidence bounces off" : "Comparing: standing outside keeps the full view";
+  } else if (t < 46) {
+    eventBadge = isOnLine ? "Tunnel view on the line" : "Outside the scale — full 0%–100% spectrum in view";
+  } else if (t < 52.5) {
+    eventBadge = "Unverified rumour → marker slides to 32%";
+  } else if (t < 58.5) {
+    eventBadge = "Solid independent study → marker shifts to 74%";
+  } else if (t < 64) {
+    eventBadge = "Later revision → marker settles at 58%";
+  } else if (t < 80) {
+    eventBadge = isOnLine
+      ? "Pulled onto the line by social pressure"
+      : "Staying conversational — evaluating quietly";
+    if (t >= 66 && t < 71.2) {
+      speechBubble = { speaker: "right", text: "Surely you agree with this?" };
+    } else if (t >= 71.2 && t < 75.0) {
+      speechBubble = { speaker: "left", text: "No — you have to push back!" };
+    } else if (t >= 75.0 && t < 79.8) {
+      speechBubble = { speaker: "observer", text: "“That’s an interesting perspective.”" };
+    }
+  } else {
+    eventBadge = isOnLine
+      ? "Locked to one spot on the line"
+      : "Open horizon — healthy, productive scepticism";
+  }
+
+  // 4. Speakers visibility (Ch 5)
+  const speakersAlpha =
+    smoothstep(64.2, 66.2, t) * (1 - smoothstep(79.2, 81.2, t));
+
+  // 5. Bounce-off counter-evidence pulse in Ch 2
+  const bouncePulse =
+    t >= 20 && t <= 29 ? ((t - 20) % 3.0) / 3.0 : -1;
+
+  // 6. Evidence wave index in Ch 4
+  let evidenceWave = -1;
+  let evidenceProgress = 0;
+  if (t >= 46.5 && t < 52.5) {
+    evidenceWave = 0;
+    evidenceProgress = clamp((t - 46.5) / 5.5, 0, 1);
+  } else if (t >= 52.5 && t < 58.5) {
+    evidenceWave = 1;
+    evidenceProgress = clamp((t - 52.5) / 5.5, 0, 1);
+  } else if (t >= 58.5 && t < 64.0) {
+    evidenceWave = 2;
+    evidenceProgress = clamp((t - 58.5) / 5.0, 0, 1);
+  }
+
+  // 7. Camera framing
+  let camPos = [0, 5.4, 9.6];
+  let camLook = [0, 0.7, 0.9];
+  if (t < 14) {
+    const p = smoothstep(0, 14, t);
+    camPos = [lerp(-1.4, 0.4, p), lerp(5.8, 5.2, p), lerp(10.2, 9.2, p)];
+  } else if (t < 30) {
+    const p = smoothstep(14, 22, t);
+    camPos = [lerp(0.4, 1.5, p), lerp(5.2, 5.2, p), lerp(9.2, 8.9, p)];
+    camLook = [lerp(0, 1.1, p), 0.75, lerp(0.9, 0.55, p)];
+  } else if (t < 46) {
+    const p = smoothstep(30, 38, t);
+    camPos = [lerp(1.5, 0.0, p), lerp(5.2, 7.3, p), lerp(8.9, 10.2, p)];
+    camLook = [lerp(1.1, 0.0, p), 0.55, lerp(0.55, 1.55, p)];
+  } else if (t < 64) {
+    const p = smoothstep(46, 64, t);
+    camPos = [Math.sin(p * Math.PI) * 1.1, 5.6, 9.3];
+    camLook = [0, 0.75, 0.95];
+  } else if (t < 80) {
+    const p = smoothstep(64, 70, t);
+    camPos = [0, lerp(5.6, 4.8, p), lerp(9.3, 9.8, p)];
+    camLook = [0, 0.9, 1.4];
+  } else {
+    const a = ((t - 80) / 12) * 0.55;
+    camPos = [Math.sin(a) * 3.8, 6.4, Math.cos(a) * 9.5];
+    camLook = [0, 0.65, 1.0];
+  }
+
+  return {
+    t,
+    chapter,
+    markerPct: Math.round(markerPct),
+    markerPctExact: markerPct,
+    markerX,
+    onLineFactor,
+    isOnLine,
+    observerPos: [observerX, observerY, observerZ],
+    viewLowPct: Math.round(viewLowPct),
+    viewHighPct: Math.round(viewHighPct),
+    viewSpanPct: Math.round(viewHighPct - viewLowPct),
+    eventBadge,
+    speechBubble,
+    speakersAlpha,
+    bouncePulse,
+    evidenceWave,
+    evidenceProgress,
+    camPos,
+    camLook,
+  };
+}
