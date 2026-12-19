@@ -51,3 +51,11 @@ test("pctToX maps 0..100 to -4..+4", () => {
   assert.equal(pctToX(50), 0);
   assert.equal(pctToX(100), 4);
 });
+
+test("marker respects deliberate open gaps and never reaches absolute 0% or 100%", () => {
+  for (let t = 0; t <= DURATION; t += 0.5) {
+    const s = evaluateState(t);
+    assert.ok(s.markerPct >= 5 && s.markerPct <= 95, "marker hit absolute at t=" + t + ": " + s.markerPct);
+    assert.ok(s.markerX >= -3.2 && s.markerX <= 3.2, "marker crossed into gap at t=" + t + ": " + s.markerX);
+  }
+});

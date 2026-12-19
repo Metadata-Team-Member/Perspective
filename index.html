@@ -54,7 +54,9 @@
         <div class="hud-marker-row">
           <span id="hud-marker" class="hud-value">50%</span>
           <svg class="mini-gauge" viewBox="0 0 200 16" aria-hidden="true">
-            <rect class="gauge-track" x="0" y="5" width="200" height="6" rx="3"></rect>
+            <line x1="2" y1="2" x2="2" y2="14" stroke="#E88B5A" stroke-width="2.5" stroke-linecap="round"></line>
+            <line x1="198" y1="2" x2="198" y2="14" stroke="#63D2C6" stroke-width="2.5" stroke-linecap="round"></line>
+            <rect class="gauge-track" x="14" y="5" width="172" height="6" rx="3"></rect>
             <rect id="gauge-band" class="gauge-band outside" x="0" y="2" width="200" height="12" rx="4"></rect>
             <rect id="gauge-fill" class="gauge-fill" x="0" y="5" width="100" height="6" rx="3"></rect>
             <circle id="gauge-needle" class="gauge-needle" cx="100" cy="8" r="5"></circle>
@@ -106,6 +108,11 @@
     </div>
 
     <div class="quote-box">
+      <strong>Why are there open gaps before 0% and 100%?</strong>
+      <p>Those gaps are deliberate. Treating any idea as 100% certain or 0% impossible locks thinking in place and hinders progress. Keeping the active bar slightly shy of both ends reminds us that every estimate stays provisional and open to better evidence.</p>
+    </div>
+
+    <div class="quote-box">
       <strong>In everyday conversation: “That’s an interesting perspective.”</strong>
       <p>People often try to “enforce the nod” — nudging you to agree on the spot or pulling you into an argument from the opposite corner. Saying <em>“That’s an interesting perspective”</em> keeps the conversation warm and respectful without stepping onto the line. You note the claim, weigh its believability privately, and leave the door open.</p>
     </div>
@@ -140,9 +147,9 @@
         <p>In Acceptance and Commitment Therapy (developed by Steven Hayes and colleagues), cognitive defusion means stepping back to observe a thought or claim from the outside rather than looking at the world through it.</p>
       </article>
       <article class="info-card">
-        <span class="tag">Everyday Practice</span>
-        <h3>Productive Scepticism</h3>
-        <p>True scepticism is neither blind belief nor reflexive cynicism. Keeping both 0% and 100% in sight lets you ask better questions, weigh new information fairly, and grow your understanding over time.</p>
+        <span class="tag">Statistics &amp; Probability</span>
+        <h3>Cromwell’s Rule (Dennis Lindley)</h3>
+        <p>Statistician Dennis Lindley coined <em>Cromwell’s Rule</em>: never assign absolute 0% or 100% probability to an empirical claim. Once you hit an absolute, no amount of future evidence can ever move the needle — which is why leaving open gaps before both ends is so strategic.</p>
       </article>
     </div>
   </section>

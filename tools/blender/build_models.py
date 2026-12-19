@@ -275,13 +275,17 @@ def build_scale_rig():
     mat_post_r = make_mat("ScalePostRight", "#63D2C6", roughness=0.3, metallic=0.2, emission="#63D2C6", emission_strength=0.4)
     mat_tick = make_mat("ScaleTick", "#B8CBE6", roughness=0.3, metallic=0.2, emission="#B8CBE6", emission_strength=0.25)
 
-    # Main horizontal beam spanning X = -4.0 to +4.0 (length 8.0), raised to Z = 0.65
-    make_box("MainBeam", (8.0, 0.34, 0.18), (0.0, 0.0, 0.65), bevel=0.04, mat=mat_beam, smooth=True)
-    # Glowing top rail
-    make_box("TopRail", (7.92, 0.10, 0.05), (0.0, 0.0, 0.76), bevel=0.015, mat=mat_rail, smooth=True)
+    # Main horizontal beam spanning X = -3.38 to +3.38 (length 6.76) — leaving deliberate
+    # open air gaps between the 0% post (-4.0) and 100% post (+4.0) so absolutes are never touched.
+    make_box("MainBeam", (6.76, 0.34, 0.18), (0.0, 0.0, 0.65), bevel=0.04, mat=mat_beam, smooth=True)
+    # Glowing top rail matching the inner active span
+    make_box("TopRail", (6.68, 0.10, 0.05), (0.0, 0.0, 0.76), bevel=0.015, mat=mat_rail, smooth=True)
+    # Crisp inner beam end-caps highlighting the intentional gap boundary
+    make_box("InnerCapL", (0.09, 0.38, 0.24), (-3.38, 0.0, 0.65), bevel=0.02, mat=mat_tick, smooth=True)
+    make_box("InnerCapR", (0.09, 0.38, 0.24), (3.38, 0.0, 0.65), bevel=0.02, mat=mat_tick, smooth=True)
 
-    # Support legs at -3.2 and +3.2
-    for sx in (-3.2, 3.2):
+    # Support legs tucked cleanly under the active inner beam
+    for sx in (-2.75, 2.75):
         make_box(f"Leg_{sx}", (0.18, 0.24, 0.62), (sx, 0.0, 0.31), bevel=0.03, mat=mat_beam, smooth=True)
         make_box(f"Foot_{sx}", (0.42, 0.52, 0.06), (sx, 0.0, 0.03), bevel=0.02, mat=mat_beam, smooth=True)
 

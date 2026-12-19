@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="14" fill="#141B2D"/>
-  <line x1="12" y1="22" x2="52" y2="22" stroke="#E8EEF7" stroke-width="3.2" stroke-linecap="round"/>
-  <line x1="12" y1="15" x2="12" y2="29" stroke="#E88B5A" stroke-width="3.2" stroke-linecap="round"/>
-  <line x1="52" y1="15" x2="52" y2="29" stroke="#63D2C6" stroke-width="3.2" stroke-linecap="round"/>
-  <path d="M32 45 L13 24 M32 45 L51 24" stroke="#63D2C6" stroke-width="2.6" stroke-linecap="round" opacity="0.85"/>
-  <polygon points="39,14 44,22 39,27 34,22" fill="#F2A93B"/>
+  <line x1="18" y1="22" x2="46" y2="22" stroke="#E8EEF7" stroke-width="3.2" stroke-linecap="round"/>
+  <line x1="11" y1="15" x2="11" y2="29" stroke="#E88B5A" stroke-width="3.2" stroke-linecap="round"/>
+  <line x1="53" y1="15" x2="53" y2="29" stroke="#63D2C6" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M32 45 L12 24 M32 45 L52 24" stroke="#63D2C6" stroke-width="2.6" stroke-linecap="round" opacity="0.85"/>
+  <polygon points="38,14 43,22 38,27 33,22" fill="#F2A93B"/>
   <circle cx="32" cy="47" r="6.5" fill="#141B2D" stroke="#63D2C6" stroke-width="3.2"/>
 </svg>

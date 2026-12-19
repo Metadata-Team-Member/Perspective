@@ -598,3 +598,8 @@ export class PerspectiveScene {
     this.smoothCamPos.lerp(targetCam, alpha);
     this.smoothCamLook.lerp(targetLook, alpha);
     this.camera.position.copy(this.smoothCamPos);
+    this.camera.lookAt(this.smoothCamLook);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}

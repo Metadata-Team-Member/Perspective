@@ -11,7 +11,7 @@ export const CHAPTERS = [
     title: "The Information Stream",
     start: 0,
     end: 14,
-    caption: "New claims arrive constantly from people and media. You take a mental note and place an initial estimate on the 0%–100% confidence scale.",
+    caption: "New claims arrive from people and media. Notice the deliberate gaps before 0% and 100%: your confidence estimate slides along the bar between them, never locking to an absolute.",
     defaultMode: "outside",
   },
   {
@@ -56,7 +56,7 @@ export const CHAPTERS = [
     title: "Healthy, Productive Scepticism",
     start: 80,
     end: 92,
-    caption: "Holding your position outside the confidence interval leaves you free to expand your knowledge as times change — sceptical without becoming cynical or closed.",
+    caption: "Standing outside the scale — with those open gaps keeping 0% and 100% out of reach — leaves you free to expand your knowledge as times change and practise healthy, productive scepticism.",
     defaultMode: "outside",
   },
 ];
@@ -82,9 +82,16 @@ export function getChapterForTime(t) {
   return CHAPTERS[0];
 }
 
-// Convert confidence percentage (0..100) to world X coordinate (-4..+4)
+// Convert full-spectrum percentage (0..100) to world X coordinate (-4..+4) for sightlines
 export function pctToX(pct) {
   return lerp(-4.0, 4.0, clamp(pct, 0, 100) / 100);
+}
+
+// Convert active confidence marker percentage (strictly 5..95) onto the inner bar (-3.2..+3.2),
+// respecting the intentional open gaps before absolute 0% and 100%.
+export function pctToBarX(pct) {
+  const bounded = clamp(pct, 5, 95);
+  return lerp(-3.15, 3.15, (bounded - 5) / 90);
 }
 
 /**
@@ -132,7 +139,8 @@ export function evaluateState(tRaw, modeOverride = null) {
   if (modeOverride === "on-line") onLineFactor = 1;
 
   const isOnLine = onLineFactor > 0.5;
-  const markerX = pctToX(markerPct);
+  markerPct = clamp(markerPct, 5, 95);
+  const markerX = pctToBarX(markerPct);
 
   const observerX = lerp(0, markerX, onLineFactor);
   const observerZ = lerp(3.75, 0.58, onLineFactor);
