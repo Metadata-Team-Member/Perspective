@@ -47,7 +47,7 @@ export const CHAPTERS = [
     title: "“That's an interesting perspective”",
     start: 64,
     end: 80,
-    caption: "When someone tries to enforce the nod or pull you into an argument, you don't step onto the line. You evaluate privately, stay warm, and keep it conversational.",
+    caption: "When someone tries to enforce the nod or pull you into an argument, avoid stepping onto the line. You simply evaluate privately, stay neutral, and keep it conversational.",
     defaultMode: "outside",
   },
   {
