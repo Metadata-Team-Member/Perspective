@@ -2,6 +2,58 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { pctToX, lerp, clamp } from "./timeline.js";
 
+// Frame-rate independent exponential damping factor.
+function dampAlpha(lambda, dt) {
+  return 1 - Math.exp(-lambda * dt);
+}
+
+function dampAngle(current, target, lambda, dt) {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * dampAlpha(lambda, dt);
+}
+
+// Give every mesh under a root its own transparent-capable material so a whole
+// figure can fade in and out instead of popping.
+function makeFadeable(root) {
+  root.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.material = obj.material.clone();
+      obj.material.transparent = true;
+    }
+  });
+}
+
+function setFade(root, opacity) {
+  root.traverse((obj) => {
+    if (obj.isMesh) obj.material.opacity = opacity;
+  });
+}
+
+// Critically damped spring (no overshoot), advanced exactly over dt.
+function springStep(x, v, target, omega, dt) {
+  const dx = x - target;
+  const e = Math.exp(-omega * dt);
+  const temp = (v + omega * dx) * dt;
+  return [target + (dx + temp) * e, (v - omega * temp) * e];
+}
+
+// Piecewise quintic Hermite through keys [[t, value], ...]; passes through every
+// key with zero velocity, so there are no corners or kinks.
+function hermiteAt(keys, t) {
+  if (t <= keys[0][0]) return keys[0][1];
+  const last = keys[keys.length - 1];
+  if (t >= last[0]) return last[1];
+  let i = 0;
+  while (i < keys.length - 2 && t >= keys[i + 1][0]) i++;
+  const [t0, v0] = keys[i];
+  const [t1, v1] = keys[i + 1];
+  const u = (t - t0) / (t1 - t0);
+  const e = u * u * u * (u * (u * 6 - 15) + 10);
+  return v0 + (v1 - v0) * e;
+}
+
 function makeTextSprite(text, options = {}) {
   const {
     fontSize = 36,
@@ -65,6 +117,22 @@ export class PerspectiveScene {
   constructor(canvas) {
     this.canvas = canvas;
     this.ready = false;
+    this.reducedMotion = false;
+    // Smoothed stance: 0 = Vantage Point, 1 = on the line. Springs toward the
+    // story/toggle target so mode switches, chapter jumps, scrubbing and
+    // restarts glide instead of snapping.
+    this.stance = 0;
+    this.stanceVel = 0;
+    this.viewF = 0;
+    this.viewFVel = 0;
+    this.initialised = false;
+    this.snapNext = false;
+    this._v1 = new THREE.Vector3();
+    this._v2 = new THREE.Vector3();
+    this._v3 = new THREE.Vector3();
+    this._cTeal = new THREE.Color("#63D2C6");
+    this._cCoral = new THREE.Color("#E88B5A");
+    this._cMix = new THREE.Color();
     this.userOrbitX = 0;
     this.userOrbitY = 0;
     this.isDragging = false;
@@ -82,7 +150,7 @@ export class PerspectiveScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; // cheaper; soft look kept via 1024 map + lighting
 
     // Scene & calm deep-navy atmosphere
     this.scene = new THREE.Scene();
@@ -302,8 +370,8 @@ export class PerspectiveScene {
     lbl100.position.set(4.0, 1.85, 0);
     this.scene.add(lbl100);
 
-    // Pedestal label: "Held position (outside)"
-    this.vantageLabel = makeTextSprite("Held position · Outside", {
+    // Pedestal label: "Vantage Point"
+    this.vantageLabel = makeTextSprite("Vantage Point", {
       fontSize: 28,
       color: "#B9F5EE",
       bg: "rgba(16, 26, 44, 0.85)",
@@ -344,8 +412,12 @@ export class PerspectiveScene {
 
     for (const b of Object.values(this.bubbles)) {
       b.visible = false;
+      b.material.opacity = 0;
       this.scene.add(b);
     }
+    this.bubbleOpacity = { right: 0, left: 0, observer: 0 };
+    this.leanL = 0;
+    this.leanR = 0;
   }
 
   _setupPointerOrbit() {
@@ -404,6 +476,8 @@ export class PerspectiveScene {
 
     this.speakerLeft.add(speaker.clone());
     this.speakerRight.add(speaker.clone());
+    makeFadeable(this.speakerLeft);
+    makeFadeable(this.speakerRight);
 
     // Create 6 reusable floating evidence orbs
     for (let i = 0; i < 6; i++) {
@@ -426,14 +500,34 @@ export class PerspectiveScene {
   }
 
   _positionBeam(mesh, startVec, endVec) {
-    const mid = startVec.clone().add(endVec).multiplyScalar(0.5);
+    const mid = this._v3.copy(startVec).add(endVec).multiplyScalar(0.5);
     const len = Math.max(startVec.distanceTo(endVec), 0.001);
     mesh.position.copy(mid);
     mesh.scale.set(1, 1, len);
     mesh.lookAt(endVec);
   }
 
-  update(state, dt = 0.016) {
+  // Ask the next update to jump straight to the target (used by the test hook).
+  snapNextFrame() {
+    this.snapNext = true;
+  }
+
+  update(state, dtRaw = 0.016) {
+    const dt = clamp(dtRaw, 0.001, 0.05);
+    const snap = this.snapNext || !this.initialised;
+    this.snapNext = false;
+    this.initialised = true;
+    if (this.reducedMotion) {
+      this.stance = state.onLineFactor;
+      this.stanceVel = 0;
+    } else if (snap) {
+      this.stance = state.onLineFactor;
+      this.stanceVel = 0;
+    } else {
+      [this.stance, this.stanceVel] = springStep(this.stance, this.stanceVel, state.onLineFactor, 5.2, dt);
+    }
+    const stance = clamp(this.stance, 0, 1);
+
     const t = state.t;
 
     // 1. Move Confidence Marker smoothly along X
@@ -441,22 +535,28 @@ export class PerspectiveScene {
     this.markerGroup.rotation.y = Math.sin(t * 1.4) * 0.08;
     this.markerLight.position.set(state.markerX, 2.1, 0.3);
 
-    // 2. Move Observer smoothly between Outside pedestal and On-the-line
-    const [ox, oy, oz] = state.observerPos;
+    // 2. Move Observer smoothly between the Vantage Point pedestal and the line,
+    // driven by the smoothed stance rather than the raw target.
+    const [sox, soy, soz] = state.observerPos;
+    const ox = lerp(0, state.markerX, stance);
+    const oz = lerp(3.75, 0.58, stance);
+    const oy = lerp(0.11, 0.0, stance);
+    void sox; void soy; void soz;
     this.observerGroup.position.set(ox, oy + Math.sin(t * 2.2) * 0.025, oz);
 
     // Turn observer gently toward active speaker in Ch 5, else face scale
     let targetYaw = 0;
     if (state.speechBubble?.speaker === "right") targetYaw = -0.35;
     else if (state.speechBubble?.speaker === "left") targetYaw = 0.35;
-    this.observerGroup.rotation.y = lerp(this.observerGroup.rotation.y, targetYaw, clamp(dt * 5, 0, 1));
+    this.observerGroup.rotation.y = snap ? targetYaw : dampAngle(this.observerGroup.rotation.y, targetYaw, 4.5, dt);
 
     // 3. Sightlines & Vision Fan (the full-spectrum sightline triangle)
-    const origin = new THREE.Vector3(ox, oy + 0.52, oz - 0.18);
-    const leftX = pctToX(state.viewLowPct);
-    const rightX = pctToX(state.viewHighPct);
-    const leftTarget = new THREE.Vector3(leftX, 0.68, 0.05);
-    const rightTarget = new THREE.Vector3(rightX, 0.68, 0.05);
+    const origin = this._v1.set(ox, oy + 0.52, oz - 0.18);
+    const leftX = pctToX(lerp(0, clamp(state.markerPctExact - 12, 0, 100), stance));
+    const rightX = pctToX(lerp(100, clamp(state.markerPctExact + 12, 0, 100), stance));
+    const leftTarget = this._v2.set(leftX, 0.68, 0.05);
+    const rightTarget = this._viewR || (this._viewR = new THREE.Vector3());
+    rightTarget.set(rightX, 0.68, 0.05);
 
     this._positionBeam(this.leftBeam, origin, leftTarget);
     this._positionBeam(this.rightBeam, origin, rightTarget);
@@ -469,11 +569,11 @@ export class PerspectiveScene {
     fanAttr.needsUpdate = true;
 
     // Visual distinction between Outside (calm teal solid beams) and On-the-line (warm amber-coral narrow tunnel + dashed cues)
-    const beamColor = new THREE.Color("#63D2C6").lerp(new THREE.Color("#E88B5A"), state.onLineFactor);
+    const beamColor = this._cMix.copy(this._cTeal).lerp(this._cCoral, stance);
     this.leftBeamMat.color.copy(beamColor);
     this.rightBeamMat.color.copy(beamColor);
     this.fanMat.color.copy(beamColor);
-    this.fanMat.opacity = lerp(0.18, 0.28, state.onLineFactor);
+    this.fanMat.opacity = lerp(0.18, 0.28, stance);
 
     // Dashed tunnel indicator for colour-blind secondary pattern cue
     const dashAttr = this.tunnelDash.geometry.attributes.position;
@@ -483,7 +583,8 @@ export class PerspectiveScene {
     dashAttr.setXYZ(3, rightTarget.x, rightTarget.y + 0.08, rightTarget.z);
     dashAttr.needsUpdate = true;
     this.tunnelDash.computeLineDistances();
-    this.tunnelDashMat.opacity = state.onLineFactor * 0.9;
+    this.tunnelDashMat.opacity = stance * 0.9;
+    this.tunnelDash.visible = stance > 0.01;
 
     // 4. Evidence orbs across chapters
     for (let i = 0; i < this.evidenceOrbs.length; i++) {
@@ -518,21 +619,24 @@ export class PerspectiveScene {
       if (state.isOnLine) {
         // Flies toward observer at markerX, hits shield at p=0.45, rebounds left!
         if (p < 0.45) {
-          const u = p / 0.45;
+          const u = hermiteAt([[0, 0], [1, 1]], p / 0.45);
           orb.position.set(lerp(-3.6, state.markerX - 0.75, u), 1.25 + Math.sin(u * Math.PI) * 0.3, 0.45);
         } else {
-          const u = (p - 0.45) / 0.55;
+          const u = hermiteAt([[0, 0], [1, 1]], (p - 0.45) / 0.55);
           orb.position.set(lerp(state.markerX - 0.75, -3.9, u), 1.25 + Math.sin(u * Math.PI) * 0.9, lerp(0.45, -1.2, u));
           this.deflectRing.position.set(state.markerX - 0.65, 1.2, 0.48);
           this.deflectRing.material.opacity = (1 - u) * 0.85;
           this.deflectRing.scale.setScalar(0.8 + u * 0.7);
         }
       } else {
-        // If user toggled "Outside", evidence glides cleanly into the scale instead of bouncing!
+        // If user toggled "Outside", evidence glides cleanly into the scale instead of bouncing (Vantage Point toggle)
         orb.position.set(lerp(-3.6, 0.2, p), 1.65 - Math.sin(p * Math.PI) * 0.3, lerp(-2.2, 0.0, p));
       }
       orb.rotation.set(t * 2, t * 2.5, 0);
-      orb.scale.setScalar(0.95);
+      // Fade in at the start of each pass and out at the end so the loop never pops
+      const edge = Math.min(1, p / 0.12, (1 - p) / 0.12);
+      const windowFade = Math.min(1, Math.max(0, (t - 20) / 0.6), Math.max(0, (29 - t) / 0.6));
+      orb.scale.setScalar(Math.max(0.001, 0.95 * edge * windowFade));
     }
 
     // Ch 4: Three distinct evidence waves gliding into the scale
@@ -554,30 +658,46 @@ export class PerspectiveScene {
 
     // 5. Speakers & Speech Bubbles (Ch 5)
     const sa = state.speakersAlpha;
-    this.speakerLeft.visible = sa > 0.02;
-    this.speakerRight.visible = sa > 0.02;
-    if (sa > 0.02) {
-      const lift = lerp(-1.2, 0, sa);
+    this.speakerLeft.visible = sa > 0.01;
+    this.speakerRight.visible = sa > 0.01;
+    if (sa > 0.01) {
+      const lift = lerp(-0.6, 0, sa);
       this.speakerLeft.position.y = lift;
       this.speakerRight.position.y = lift;
-      // Subtle leaning gesture when speaking
-      this.speakerRight.rotation.z = state.speechBubble?.speaker === "right" ? 0.12 : 0;
-      this.speakerLeft.rotation.z = state.speechBubble?.speaker === "left" ? -0.12 : 0;
+      setFade(this.speakerLeft, sa);
+      setFade(this.speakerRight, sa);
+      // Subtle leaning gesture when speaking, eased in and out
+      const leanTargetR = state.speechBubble?.speaker === "right" ? 0.12 : 0;
+      const leanTargetL = state.speechBubble?.speaker === "left" ? -0.12 : 0;
+      const la = snap ? 1 : dampAlpha(5, dt);
+      this.leanR += (leanTargetR - this.leanR) * la;
+      this.leanL += (leanTargetL - this.leanL) * la;
+      this.speakerRight.rotation.z = this.leanR;
+      this.speakerLeft.rotation.z = this.leanL;
     }
 
+    // Speech bubbles cross-fade instead of switching on and off abruptly
+    const ba = snap ? 1 : dampAlpha(7, dt);
     for (const [key, sprite] of Object.entries(this.bubbles)) {
-      sprite.visible = state.speechBubble?.speaker === key;
+      const target = state.speechBubble?.speaker === key ? 1 : 0;
+      this.bubbleOpacity[key] += (target - this.bubbleOpacity[key]) * ba;
+      if (target === 0 && this.bubbleOpacity[key] < 0.01) this.bubbleOpacity[key] = 0;
+      sprite.material.opacity = this.bubbleOpacity[key];
+      sprite.visible = this.bubbleOpacity[key] > 0.005;
     }
     if (state.speechBubble?.speaker === "observer") {
       this.bubbles.observer.position.set(ox, oy + 2.25, oz - 0.1);
     }
 
     // 6. Camera smoothing + gentle user drag offset
-    const targetCam = new THREE.Vector3(...state.camPos);
-    const targetLook = new THREE.Vector3(...state.camLook);
+    const targetCam = this._camT || (this._camT = new THREE.Vector3());
+    const targetLook = this._lookT || (this._lookT = new THREE.Vector3());
+    targetCam.set(...state.camPos);
+    targetLook.set(...state.camLook);
 
     if (Math.abs(this.userOrbitX) > 0.001 || Math.abs(this.userOrbitY) > 0.001) {
-      const offset = targetCam.clone().sub(targetLook);
+      const offset = this._off || (this._off = new THREE.Vector3());
+      offset.copy(targetCam).sub(targetLook);
       const radius = offset.length();
       const baseTheta = Math.atan2(offset.x, offset.z);
       const basePhi = Math.acos(clamp(offset.y / radius, -0.95, 0.95));
@@ -589,14 +709,20 @@ export class PerspectiveScene {
         targetLook.z + radius * Math.sin(phi) * Math.cos(theta)
       );
       if (!this.isDragging) {
-        this.userOrbitX *= 0.985;
-        this.userOrbitY *= 0.985;
+        const decay = Math.exp(-0.9 * dt);
+        this.userOrbitX *= decay;
+        this.userOrbitY *= decay;
       }
     }
 
-    const alpha = clamp(dt * 4.5, 0.05, 0.35);
-    this.smoothCamPos.lerp(targetCam, alpha);
-    this.smoothCamLook.lerp(targetLook, alpha);
+    if (snap || this.reducedMotion) {
+      this.smoothCamPos.copy(targetCam);
+      this.smoothCamLook.copy(targetLook);
+    } else {
+      const alpha = dampAlpha(4.2, dt);
+      this.smoothCamPos.lerp(targetCam, alpha);
+      this.smoothCamLook.lerp(targetLook, alpha);
+    }
     this.camera.position.copy(this.smoothCamPos);
     this.camera.lookAt(this.smoothCamLook);
 

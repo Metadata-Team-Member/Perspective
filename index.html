@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Evaluating New Information — Hold Your Position Outside the Scale</title>
-<meta name="description" content="An interactive 3D explainer on evaluating new information: slide your confidence marker from 0% to 100% as evidence changes, while holding your own position outside the scale.">
+<title>Evaluating New Information — The Vantage Point</title>
+<meta name="description" content="An interactive 3D explainer on evaluating new information: slide your confidence marker from 0% to 100% as evidence changes, while holding your own position at the Vantage Point.">
 <meta name="robots" content="noai, noimageai">
 <link rel="canonical" href="https://perspective.proteastar.com/">
 <meta name="theme-color" content="#0C1222">
 <meta name="color-scheme" content="dark">
-<meta property="og:title" content="Evaluating New Information — Hold Your Position Outside the Scale">
-<meta property="og:description" content="Slide your confidence estimate from 0% to 100% as evidence arrives, while standing outside the scale to keep the entire spectrum in view.">
+<meta property="og:title" content="Evaluating New Information — The Vantage Point">
+<meta property="og:description" content="Slide your confidence estimate from 0% to 100% as evidence arrives, while standing at the Vantage Point to keep the entire spectrum in view.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://perspective.proteastar.com/">
 <meta property="og:image" content="https://perspective.proteastar.com/og-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A 3D observer standing outside a 0% to 100% confidence scale with luminous sightlines spanning the full spectrum.">
+<meta property="og:image:alt" content="A 3D observer standing at the Vantage Point, outside a 0% to 100% confidence scale with luminous sightlines spanning the full spectrum.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./css/styles.css">
@@ -31,14 +31,14 @@
       <a class="home-link" href="https://home.proteastar.com/">← All projects</a>
     </div>
     <h1>Evaluating New Information</h1>
-    <p class="lead">Let your confidence estimate slide between 0% and 100% as evidence arrives — while holding your own position <strong>outside</strong> the scale so the entire spectrum stays in view.</p>
+    <p class="lead">Let your confidence estimate slide between 0% and 100% as evidence arrives — while holding your own position at the <strong>Vantage Point</strong>, outside the scale, so the entire spectrum stays in view.</p>
   </div>
 </header>
 
 <main id="stage" class="wrap">
   <section class="stage-card" aria-label="Interactive 3D explainer">
     <div class="stage-wrap">
-      <canvas id="stage-canvas" aria-label="3D animation showing an observer outside a 0% to 100% confidence scale"></canvas>
+      <canvas id="stage-canvas" aria-label="3D animation showing an observer at the Vantage Point, outside a 0% to 100% confidence scale"></canvas>
       <div id="stage-loading" class="stage-loading">Loading 3D scene…</div>
       <div id="event-badge" class="event-badge" aria-live="polite">Observing incoming claims</div>
       <div class="drag-hint">Drag to tilt view</div>
@@ -46,8 +46,8 @@
 
     <div class="hud-bar" aria-label="Live stance and confidence indicators">
       <div class="hud-item">
-        <span class="hud-label">Your Held Position</span>
-        <span id="hud-stance" class="hud-value" data-stance="outside">○ Outside the scale</span>
+        <span class="hud-label">Your Position</span>
+        <span id="hud-stance" class="hud-value" data-stance="outside">○ Vantage Point</span>
       </div>
       <div class="hud-item">
         <span class="hud-label">Confidence Marker (0%–100%)</span>
@@ -79,12 +79,12 @@
       <button id="btn-restart" type="button" class="btn">Restart</button>
       <div class="scrubber-wrap">
         <label class="skip" for="scrubber">Timeline position</label>
-        <input id="scrubber" type="range" min="0" max="92" step="0.1" value="0">
-        <span id="time-readout" class="time-readout">0:00 / 1:32</span>
+        <input id="scrubber" type="range" min="0" max="100" step="0.1" value="0">
+        <span id="time-readout" class="time-readout">0:00 / 1:40</span>
       </div>
       <div class="mode-group" role="group" aria-label="Compare stance">
         <button id="mode-story" type="button" class="mode-btn" aria-pressed="true">Story</button>
-        <button id="mode-outside" type="button" class="mode-btn" aria-pressed="false">○ Outside</button>
+        <button id="mode-outside" type="button" class="mode-btn" aria-pressed="false">○ Vantage Point</button>
         <button id="mode-online" type="button" class="mode-btn online-btn" aria-pressed="false">▲ On the line</button>
       </div>
     </div>
@@ -101,9 +101,9 @@
         <p>When you step onto the 0%–100% scale and claim a spot as your own identity, your field of view narrows into a tunnel. Changing your mind starts to feel like losing face, so counter-evidence bounces off and you end up doubling down on weak or outdated ideas.</p>
       </article>
       <article class="info-card">
-        <span class="tag">○ Standing outside the scale</span>
+        <span class="tag">○ Standing at the Vantage Point</span>
         <h3>Keeping the whole spectrum in view</h3>
-        <p>You still evaluate how believable a claim is — sliding your mental confidence marker left or right as better evidence arrives. Because <em>you</em> are not standing on the line, updating your estimate costs nothing, and you can practise healthy, productive scepticism as times change.</p>
+        <p>You still evaluate how believable a claim is — sliding your mental confidence marker left or right as better evidence arrives. Because <em>you</em> stay at the Vantage Point, not on the line, updating your estimate costs nothing, and you can practise healthy, productive scepticism as times change.</p>
       </article>
     </div>
 

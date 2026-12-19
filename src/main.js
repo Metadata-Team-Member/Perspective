@@ -32,6 +32,7 @@ async function boot() {
   const loadingOverlay = document.getElementById("stage-loading");
 
   const scene = new PerspectiveScene(canvas);
+  scrubber.max = String(DURATION);
   await scene.loadModels();
   if (loadingOverlay) loadingOverlay.hidden = true;
 
@@ -40,6 +41,18 @@ async function boot() {
   let playing = !reducedMotion;
   let modeOverride = null; // null | "outside" | "on-line"
   let lastTs = performance.now();
+  scene.reducedMotion = reducedMotion;
+  if (reducedMotion) scene.snapNextFrame();
+
+  // Only touch the DOM when a displayed value actually changes.
+  const lastShown = new Map();
+  function setText(el, value) {
+    if (lastShown.get(el) !== value) { lastShown.set(el, value); el.textContent = value; }
+  }
+  function setAttr(el, name, value) {
+    const key = el === null ? null : name;
+    if (el.getAttribute(key) !== value) el.setAttribute(key, value);
+  }
 
   // Build chapter buttons
   const chapterButtons = CHAPTERS.map((ch) => {
@@ -73,40 +86,51 @@ async function boot() {
     const state = evaluateState(currentTime, modeOverride);
     scene.update(state, dt);
 
-    scrubber.value = String(currentTime.toFixed(2));
-    timeReadout.textContent = formatTime(currentTime) + " / " + formatTime(DURATION);
+    const scrub = currentTime.toFixed(2);
+    if (scrubber.value !== scrub && document.activeElement !== scrubber) scrubber.value = scrub;
+    else if (document.activeElement !== scrubber && scrubber.value !== scrub) scrubber.value = scrub;
+    setText(timeReadout, formatTime(currentTime) + " / " + formatTime(DURATION));
 
-    captionTitle.textContent = "Chapter " + state.chapter.id + " · " + state.chapter.title;
-    captionText.textContent = state.chapter.caption;
-    eventBadge.textContent = state.eventBadge;
+    setText(captionTitle, "Chapter " + state.chapter.id + " · " + state.chapter.title);
+    setText(captionText, state.chapter.caption);
+    setText(eventBadge, state.eventBadge);
+
+    // HUD follows the smoothed stance so labels change exactly when the scene settles
+    const stance = Math.max(0, Math.min(1, scene.stance));
+    const onLine = stance > 0.5;
+    const m = state.markerPctExact;
+    const lowExact = (m - 12 < 0 ? 0 : m - 12) * stance;
+    const highExact = 100 + ((m + 12 > 100 ? 100 : m + 12) - 100) * stance;
+    const low = Math.round(lowExact);
+    const high = Math.round(highExact);
 
     // Colour-blind accessible telemetry HUD (icon + text + numbers)
-    if (state.isOnLine) {
-      hudStance.textContent = "▲ On the line (" + state.markerPct + "%)";
-      hudStance.dataset.stance = "online";
-      hudView.textContent = "Narrow tunnel (" + state.viewLowPct + "%–" + state.viewHighPct + "%)";
-      hudView.dataset.stance = "online";
+    if (onLine) {
+      setText(hudStance, "▲ On the line (" + state.markerPct + "%)");
+      if (hudStance.dataset.stance !== "online") hudStance.dataset.stance = "online";
+      setText(hudView, "Narrow tunnel (" + low + "%–" + high + "%)");
+      if (hudView.dataset.stance !== "online") hudView.dataset.stance = "online";
     } else {
-      hudStance.textContent = "○ Outside the scale";
-      hudStance.dataset.stance = "outside";
-      hudView.textContent = "Full spectrum (0%–100%)";
-      hudView.dataset.stance = "outside";
+      setText(hudStance, "○ Vantage Point");
+      if (hudStance.dataset.stance !== "outside") hudStance.dataset.stance = "outside";
+      setText(hudView, "Full spectrum (0%–100%)");
+      if (hudView.dataset.stance !== "outside") hudView.dataset.stance = "outside";
     }
-    hudMarker.textContent = state.markerPct + "%";
+    setText(hudMarker, state.markerPct + "%");
 
     // Update SVG mini-gauge (CSP-safe: pure SVG geometry attributes)
-    const xPos = (state.markerPctExact / 100) * 200;
-    const bandX = (state.viewLowPct / 100) * 200;
-    const bandW = Math.max(4, ((state.viewHighPct - state.viewLowPct) / 100) * 200);
-    gaugeBand.setAttribute("x", bandX.toFixed(1));
-    gaugeBand.setAttribute("width", bandW.toFixed(1));
-    gaugeBand.setAttribute("class", state.isOnLine ? "gauge-band online" : "gauge-band outside");
-    gaugeFill.setAttribute("width", xPos.toFixed(1));
-    gaugeNeedle.setAttribute("cx", xPos.toFixed(1));
+    const xPos = ((m / 100) * 200).toFixed(1);
+    const bandX = ((lowExact / 100) * 200).toFixed(1);
+    const bandW = Math.max(4, ((highExact - lowExact) / 100) * 200).toFixed(1);
+    setAttr(gaugeBand, "x", bandX);
+    setAttr(gaugeBand, "width", bandW);
+    setAttr(gaugeBand, "class", onLine ? "gauge-band online" : "gauge-band outside");
+    setAttr(gaugeFill, "width", xPos);
+    setAttr(gaugeNeedle, "cx", xPos);
 
     for (const btn of chapterButtons) {
       const active = Number(btn.dataset.chapterId) === state.chapter.id;
-      btn.setAttribute("aria-current", active ? "step" : "false");
+      setAttr(btn, "aria-current", active ? "step" : "false");
     }
   }
 
@@ -172,6 +196,7 @@ async function boot() {
   window.__perspectiveApp = {
     seek(sec, mode = null) {
       playing = false;
+      scene.snapNextFrame();
       currentTime = sec;
       modeOverride = mode;
       syncPlayButton();
@@ -185,6 +210,9 @@ async function boot() {
     getState() {
       return evaluateState(currentTime, modeOverride);
     },
+    getVisual() {
+      return { stance: scene.stance, cam: scene.smoothCamPos.toArray() };
+    },
   };
 
   syncPlayButton();
@@ -192,7 +220,7 @@ async function boot() {
   renderFrame(0.016);
 
   function tick(now) {
-    const dt = Math.min((now - lastTs) / 1000, 0.1);
+    const dt = Math.min((now - lastTs) / 1000, 0.05);
     lastTs = now;
     if (playing) {
       currentTime += dt;
