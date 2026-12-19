@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evaluating New Information — Hold Your Position Outside the Scale</title>
+<meta name="description" content="An interactive 3D explainer on evaluating new information: slide your confidence marker from 0% to 100% as evidence changes, while holding your own position outside the scale.">
+<meta name="robots" content="noai, noimageai">
+<link rel="canonical" href="https://perspective.proteastar.com/">
+<meta name="theme-color" content="#0C1222">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="Evaluating New Information — Hold Your Position Outside the Scale">
+<meta property="og:description" content="Slide your confidence estimate from 0% to 100% as evidence arrives, while standing outside the scale to keep the entire spectrum in view.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://perspective.proteastar.com/">
+<meta property="og:image" content="https://perspective.proteastar.com/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A 3D observer standing outside a 0% to 100% confidence scale with luminous sightlines spanning the full spectrum.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+<a class="skip" href="#stage">Skip to the 3D explainer</a>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-top">
+      <span class="kicker">Ideas &amp; Philosophy · 3D Explainer</span>
+      <a class="home-link" href="https://home.proteastar.com/">← All projects</a>
+    </div>
+    <h1>Evaluating New Information</h1>
+    <p class="lead">Let your confidence estimate slide between 0% and 100% as evidence arrives — while holding your own position <strong>outside</strong> the scale so the entire spectrum stays in view.</p>
+  </div>
+</header>
+
+<main id="stage" class="wrap">
+  <section class="stage-card" aria-label="Interactive 3D explainer">
+    <div class="stage-wrap">
+      <canvas id="stage-canvas" aria-label="3D animation showing an observer outside a 0% to 100% confidence scale"></canvas>
+      <div id="stage-loading" class="stage-loading">Loading 3D scene…</div>
+      <div id="event-badge" class="event-badge" aria-live="polite">Observing incoming claims</div>
+      <div class="drag-hint">Drag to tilt view</div>
+    </div>
+
+    <div class="hud-bar" aria-label="Live stance and confidence indicators">
+      <div class="hud-item">
+        <span class="hud-label">Your Held Position</span>
+        <span id="hud-stance" class="hud-value" data-stance="outside">○ Outside the scale</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">Confidence Marker (0%–100%)</span>
+        <div class="hud-marker-row">
+          <span id="hud-marker" class="hud-value">50%</span>
+          <svg class="mini-gauge" viewBox="0 0 200 16" aria-hidden="true">
+            <rect class="gauge-track" x="0" y="5" width="200" height="6" rx="3"></rect>
+            <rect id="gauge-band" class="gauge-band outside" x="0" y="2" width="200" height="12" rx="4"></rect>
+            <rect id="gauge-fill" class="gauge-fill" x="0" y="5" width="100" height="6" rx="3"></rect>
+            <circle id="gauge-needle" class="gauge-needle" cx="100" cy="8" r="5"></circle>
+          </svg>
+        </div>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">Spectrum in View</span>
+        <span id="hud-view" class="hud-value" data-stance="outside">Full spectrum (0%–100%)</span>
+      </div>
+    </div>
+
+    <div class="caption-box">
+      <h2 id="caption-title" class="caption-title">Chapter 1 · The Information Stream</h2>
+      <p id="caption-text" class="caption-text">New claims arrive constantly from people and media. You take a mental note and place an initial estimate on the 0%–100% confidence scale.</p>
+    </div>
+
+    <div class="controls" aria-label="Playback and comparison controls">
+      <button id="btn-play" type="button" class="btn btn-primary" aria-pressed="true">Pause</button>
+      <button id="btn-restart" type="button" class="btn">Restart</button>
+      <div class="scrubber-wrap">
+        <label class="skip" for="scrubber">Timeline position</label>
+        <input id="scrubber" type="range" min="0" max="92" step="0.1" value="0">
+        <span id="time-readout" class="time-readout">0:00 / 1:32</span>
+      </div>
+      <div class="mode-group" role="group" aria-label="Compare stance">
+        <button id="mode-story" type="button" class="mode-btn" aria-pressed="true">Story</button>
+        <button id="mode-outside" type="button" class="mode-btn" aria-pressed="false">○ Outside</button>
+        <button id="mode-online" type="button" class="mode-btn online-btn" aria-pressed="false">▲ On the line</button>
+      </div>
+    </div>
+
+    <div id="chapter-list" class="chapters" aria-label="Jump to chapter"></div>
+  </section>
+
+  <section class="content-section" aria-labelledby="how-it-works">
+    <h2 id="how-it-works">Two Ways to Hold an Idea</h2>
+    <div class="grid-2">
+      <article class="info-card">
+        <span class="tag warn">▲ Standing on the line</span>
+        <h3>Fused with a position</h3>
+        <p>When you step onto the 0%–100% scale and claim a spot as your own identity, your field of view narrows into a tunnel. Changing your mind starts to feel like losing face, so counter-evidence bounces off and you end up doubling down on weak or outdated ideas.</p>
+      </article>
+      <article class="info-card">
+        <span class="tag">○ Standing outside the scale</span>
+        <h3>Keeping the whole spectrum in view</h3>
+        <p>You still evaluate how believable a claim is — sliding your mental confidence marker left or right as better evidence arrives. Because <em>you</em> are not standing on the line, updating your estimate costs nothing, and you can practise healthy, productive scepticism as times change.</p>
+      </article>
+    </div>
+
+    <div class="quote-box">
+      <strong>In everyday conversation: “That’s an interesting perspective.”</strong>
+      <p>People often try to “enforce the nod” — nudging you to agree on the spot or pulling you into an argument from the opposite corner. Saying <em>“That’s an interesting perspective”</em> keeps the conversation warm and respectful without stepping onto the line. You note the claim, weigh its believability privately, and leave the door open.</p>
+    </div>
+  </section>
+
+  <section class="content-section" aria-labelledby="connections-heading">
+    <h2 id="connections-heading">Where This Idea Connects</h2>
+    <div class="grid-3">
+      <article class="info-card">
+        <span class="tag">Ancient Philosophy</span>
+        <h3>Pyrrhonian Scepticism &amp; Epoché</h3>
+        <p>Ancient Greek sceptics such as Pyrrho and Sextus Empiricus practised <em>epoché</em> — deliberately suspending dogmatic assent to one extreme so the mind stays calm, curious, and open to ongoing inquiry.</p>
+      </article>
+      <article class="info-card">
+        <span class="tag">Forecasting &amp; Decision Science</span>
+        <h3>Probabilistic Thinking</h3>
+        <p>From Bayesian updating to Philip Tetlock’s <em>Superforecasting</em> and Annie Duke’s <em>Thinking in Bets</em>, accurate thinkers treat beliefs as calibrated percentages (0%–100%) that update smoothly rather than binary yes/no camps.</p>
+      </article>
+      <article class="info-card">
+        <span class="tag">Epistemic Mindset</span>
+        <h3>Scout Mindset</h3>
+        <p>Julia Galef contrasts the “Soldier Mindset” (defending a trench on the line) with the “Scout Mindset” — stepping back to map the whole terrain accurately, even when new evidence surprises you.</p>
+      </article>
+      <article class="info-card">
+        <span class="tag">Social Psychology</span>
+        <h3>Identity-Protective Cognition</h3>
+        <p>Researcher Dan Kahan showed that when a belief becomes tied to group identity, people subconsciously filter out conflicting facts to protect belonging. Essayist Paul Graham summed up the antidote simply: keep your identity small.</p>
+      </article>
+      <article class="info-card">
+        <span class="tag">Modern Psychology</span>
+        <h3>Cognitive Defusion</h3>
+        <p>In Acceptance and Commitment Therapy (developed by Steven Hayes and colleagues), cognitive defusion means stepping back to observe a thought or claim from the outside rather than looking at the world through it.</p>
+      </article>
+      <article class="info-card">
+        <span class="tag">Everyday Practice</span>
+        <h3>Productive Scepticism</h3>
+        <p>True scepticism is neither blind belief nor reflexive cynicism. Keeping both 0% and 100% in sight lets you ask better questions, weigh new information fairly, and grow your understanding over time.</p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap site-foot">
+  <span>No tracking, no sign-in, no external scripts.</span>
+  <a href="https://home.proteastar.com/">Back to Proteastar home →</a>
+</footer>
+
+<script src="./js/app.js" defer></script>
+</body>
+</html>

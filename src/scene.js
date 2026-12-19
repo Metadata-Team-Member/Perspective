@@ -1,0 +1,605 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { pctToX, lerp, clamp } from "./timeline.js";
+
+function makeTextSprite(text, options = {}) {
+  const {
+    fontSize = 36,
+    color = "#E8EEF7",
+    bg = "rgba(18, 25, 43, 0.88)",
+    border = "rgba(99, 210, 198, 0.55)",
+    padX = 24,
+    padY = 14,
+    scale = 0.0062,
+  } = options;
+
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  const font = "600 " + fontSize + "px system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.font = font;
+  const metrics = ctx.measureText(text);
+  const w = Math.ceil(metrics.width + padX * 2);
+  const h = Math.ceil(fontSize * 1.35 + padY * 2);
+  canvas.width = w;
+  canvas.height = h;
+
+  ctx.font = font;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  // Rounded pill
+  const r = Math.min(h / 2, 18);
+  ctx.beginPath();
+  ctx.moveTo(r, 2);
+  ctx.lineTo(w - r, 2);
+  ctx.quadraticCurveTo(w - 2, 2, w - 2, r);
+  ctx.lineTo(w - 2, h - r);
+  ctx.quadraticCurveTo(w - 2, h - 2, w - r, h - 2);
+  ctx.lineTo(r, h - 2);
+  ctx.quadraticCurveTo(2, h - 2, 2, h - r);
+  ctx.lineTo(2, r);
+  ctx.quadraticCurveTo(2, 2, r, 2);
+  ctx.closePath();
+
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = border;
+  ctx.stroke();
+
+  ctx.fillStyle = color;
+  ctx.fillText(text, w / 2, h / 2 + 1);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(w * scale, h * scale, 1);
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+export class PerspectiveScene {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ready = false;
+    this.userOrbitX = 0;
+    this.userOrbitY = 0;
+    this.isDragging = false;
+    this.lastPointer = { x: 0, y: 0 };
+
+    // Renderer
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: true,
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    // Scene & calm deep-navy atmosphere
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color("#0F1629");
+    this.scene.fog = new THREE.FogExp2("#0F1629", 0.032);
+
+    // Camera
+    this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 80);
+    this.camera.position.set(0, 5.4, 9.6);
+    this.camera.lookAt(0, 0.7, 0.9);
+    this.smoothCamPos = new THREE.Vector3(0, 5.4, 9.6);
+    this.smoothCamLook = new THREE.Vector3(0, 0.7, 0.9);
+
+    this._setupLights();
+    this._setupStageFloor();
+    this._setupSightlines();
+    this._setupLabels();
+    this._setupSpeechBubbles();
+    this._setupPointerOrbit();
+
+    // Model roots
+    this.observerGroup = new THREE.Group();
+    this.markerGroup = new THREE.Group();
+    this.scaleGroup = new THREE.Group();
+    this.pedestalGroup = new THREE.Group();
+    this.speakerLeft = new THREE.Group();
+    this.speakerRight = new THREE.Group();
+    this.evidenceOrbs = [];
+
+    this.scene.add(
+      this.scaleGroup,
+      this.pedestalGroup,
+      this.markerGroup,
+      this.observerGroup,
+      this.speakerLeft,
+      this.speakerRight
+    );
+
+    // Pedestal sits outside the confidence bar at Z = +3.75 (Dusty's diagram circle)
+    this.pedestalGroup.position.set(0, 0, 3.75);
+
+    // Speakers positioned on left & right of observer for Ch 5
+    this.speakerLeft.position.set(-2.6, 0, 3.25);
+    this.speakerLeft.rotation.y = Math.PI * 0.42;
+    this.speakerLeft.visible = false;
+
+    this.speakerRight.position.set(2.6, 0, 3.25);
+    this.speakerRight.rotation.y = -Math.PI * 0.42;
+    this.speakerRight.visible = false;
+
+    // Subtle deflection shield ring (appears when On the line in Ch 2)
+    const shieldGeo = new THREE.RingGeometry(0.68, 0.78, 36);
+    const shieldMat = new THREE.MeshBasicMaterial({
+      color: "#E88B5A",
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0,
+    });
+    this.deflectRing = new THREE.Mesh(shieldGeo, shieldMat);
+    this.deflectRing.rotation.y = Math.PI * 0.35;
+    this.scene.add(this.deflectRing);
+
+    this.resize();
+  }
+
+  _setupLights() {
+    const hemi = new THREE.HemisphereLight("#C6DBFF", "#162038", 1.1);
+    this.scene.add(hemi);
+
+    const key = new THREE.DirectionalLight("#FFF5E4", 1.75);
+    key.position.set(5.5, 11.5, 7.5);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 1;
+    key.shadow.camera.far = 30;
+    const d = 8.5;
+    key.shadow.camera.left = -d;
+    key.shadow.camera.right = d;
+    key.shadow.camera.top = d;
+    key.shadow.camera.bottom = -d;
+    key.shadow.bias = -0.0005;
+    this.scene.add(key);
+
+    const rim = new THREE.DirectionalLight("#63D2C6", 0.75);
+    rim.position.set(-7, 5, -6);
+    this.scene.add(rim);
+
+    const warmFill = new THREE.PointLight("#F2A93B", 0.9, 14);
+    warmFill.position.set(0, 2.8, 0.5);
+    this.markerLight = warmFill;
+    this.scene.add(warmFill);
+  }
+
+  _setupStageFloor() {
+    // Sleek dark matte studio disc floor with subtle concentric radar rings
+    const floorGeo = new THREE.CircleGeometry(18, 64);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: "#121B31",
+      roughness: 0.85,
+      metalness: 0.1,
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+
+    // Subtle polar reference grid
+    const gridMat = new THREE.LineBasicMaterial({
+      color: "#223254",
+      transparent: true,
+      opacity: 0.55,
+    });
+    for (const r of [2.5, 4.5, 6.8, 9.5]) {
+      const pts = [];
+      for (let i = 0; i <= 72; i++) {
+        const a = (i / 72) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * r, 0.01, Math.sin(a) * r + 1.2));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      this.scene.add(new THREE.Line(geo, gridMat));
+    }
+
+    // Subtle starfield dust particles in the calm dark backdrop
+    const starCount = 120;
+    const positions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const angle = (i * 2.39996) % (Math.PI * 2);
+      const rad = 11 + (i % 7) * 1.4;
+      positions[i * 3] = Math.cos(angle) * rad;
+      positions[i * 3 + 1] = 1.5 + (i % 11) * 0.65;
+      positions[i * 3 + 2] = Math.sin(angle) * rad - 2.0;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const starMat = new THREE.PointsMaterial({
+      color: "#7BA4D9",
+      size: 0.08,
+      transparent: true,
+      opacity: 0.45,
+    });
+    this.scene.add(new THREE.Points(starGeo, starMat));
+  }
+
+  _setupSightlines() {
+    // Translucent vision fan triangle from Observer -> Left view bound -> Right view bound
+    const fanGeo = new THREE.BufferGeometry();
+    const fanPos = new Float32Array(9);
+    fanGeo.setAttribute("position", new THREE.BufferAttribute(fanPos, 3));
+    this.fanMat = new THREE.MeshBasicMaterial({
+      color: "#63D2C6",
+      transparent: true,
+      opacity: 0.17,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.visionFan = new THREE.Mesh(fanGeo, this.fanMat);
+    this.scene.add(this.visionFan);
+
+    // Two crisp sightline beams (matching the two angled lines in Dusty's diagram!)
+    this.leftBeamMat = new THREE.MeshBasicMaterial({
+      color: "#63D2C6",
+      transparent: true,
+      opacity: 0.88,
+    });
+    this.rightBeamMat = new THREE.MeshBasicMaterial({
+      color: "#63D2C6",
+      transparent: true,
+      opacity: 0.88,
+    });
+
+    const beamGeo = new THREE.CylinderGeometry(0.032, 0.032, 1, 10);
+    beamGeo.rotateX(Math.PI / 2);
+    this.leftBeam = new THREE.Mesh(beamGeo, this.leftBeamMat);
+    this.rightBeam = new THREE.Mesh(beamGeo, this.rightBeamMat);
+    this.scene.add(this.leftBeam, this.rightBeam);
+
+    // Dashed indicator line for On-the-Line tunnel warning (colour-blind secondary pattern cue!)
+    const dashGeo = new THREE.BufferGeometry();
+    dashGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
+    this.tunnelDashMat = new THREE.LineDashedMaterial({
+      color: "#E88B5A",
+      dashSize: 0.22,
+      gapSize: 0.16,
+      transparent: true,
+      opacity: 0,
+    });
+    this.tunnelDash = new THREE.LineSegments(dashGeo, this.tunnelDashMat);
+    this.scene.add(this.tunnelDash);
+  }
+
+  _setupLabels() {
+    // 0% and 100% bold end-post labels + 50% midpoint label
+    const lbl0 = makeTextSprite("0%", {
+      fontSize: 42,
+      color: "#FFD4B8",
+      border: "rgba(232, 139, 90, 0.85)",
+      scale: 0.0066,
+    });
+    lbl0.position.set(-4.0, 1.85, 0);
+    this.scene.add(lbl0);
+
+    const lbl50 = makeTextSprite("50%", {
+      fontSize: 30,
+      color: "#B8CBE6",
+      border: "rgba(184, 203, 230, 0.45)",
+      scale: 0.0056,
+    });
+    lbl50.position.set(0.0, 1.55, 0);
+    this.scene.add(lbl50);
+
+    const lbl100 = makeTextSprite("100%", {
+      fontSize: 42,
+      color: "#B9F5EE",
+      border: "rgba(99, 210, 198, 0.85)",
+      scale: 0.0066,
+    });
+    lbl100.position.set(4.0, 1.85, 0);
+    this.scene.add(lbl100);
+
+    // Pedestal label: "Held position (outside)"
+    this.vantageLabel = makeTextSprite("Held position · Outside", {
+      fontSize: 28,
+      color: "#B9F5EE",
+      bg: "rgba(16, 26, 44, 0.85)",
+      border: "rgba(99, 210, 198, 0.65)",
+      scale: 0.0052,
+    });
+    this.vantageLabel.position.set(0, 0.35, 5.05);
+    this.scene.add(this.vantageLabel);
+  }
+
+  _setupSpeechBubbles() {
+    this.bubbles = {
+      right: makeTextSprite("“Surely you agree with this?”", {
+        fontSize: 30,
+        color: "#FFE3B8",
+        bg: "rgba(38, 28, 20, 0.92)",
+        border: "rgba(242, 169, 59, 0.85)",
+        scale: 0.0055,
+      }),
+      left: makeTextSprite("“No — you have to push back!”", {
+        fontSize: 30,
+        color: "#FFD2BE",
+        bg: "rgba(42, 24, 22, 0.92)",
+        border: "rgba(232, 139, 90, 0.85)",
+        scale: 0.0055,
+      }),
+      observer: makeTextSprite("“That’s an interesting perspective.”", {
+        fontSize: 32,
+        color: "#D6FFF9",
+        bg: "rgba(14, 38, 46, 0.95)",
+        border: "rgba(99, 210, 198, 0.95)",
+        scale: 0.0058,
+      }),
+    };
+    this.bubbles.right.position.set(2.5, 2.25, 3.1);
+    this.bubbles.left.position.set(-2.5, 2.25, 3.1);
+    this.bubbles.observer.position.set(0, 2.35, 3.65);
+
+    for (const b of Object.values(this.bubbles)) {
+      b.visible = false;
+      this.scene.add(b);
+    }
+  }
+
+  _setupPointerOrbit() {
+    const el = this.canvas;
+    el.addEventListener("pointerdown", (e) => {
+      this.isDragging = true;
+      this.lastPointer = { x: e.clientX, y: e.clientY };
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!this.isDragging) return;
+      const dx = e.clientX - this.lastPointer.x;
+      const dy = e.clientY - this.lastPointer.y;
+      this.lastPointer = { x: e.clientX, y: e.clientY };
+      this.userOrbitX = clamp(this.userOrbitX - dx * 0.006, -0.75, 0.75);
+      this.userOrbitY = clamp(this.userOrbitY + dy * 0.005, -0.35, 0.55);
+    });
+    const endDrag = () => {
+      this.isDragging = false;
+    };
+    el.addEventListener("pointerup", endDrag);
+    el.addEventListener("pointercancel", endDrag);
+  }
+
+  async loadModels() {
+    const loader = new GLTFLoader();
+    const loadOne = (url) =>
+      new Promise((resolve, reject) => {
+        loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
+      });
+
+    const [observer, speaker, scaleRig, markerPuck, pedestal, evidenceOrb] = await Promise.all([
+      loadOne("./assets/models/observer.glb"),
+      loadOne("./assets/models/speaker.glb"),
+      loadOne("./assets/models/scale_rig.glb"),
+      loadOne("./assets/models/marker_puck.glb"),
+      loadOne("./assets/models/vantage_pedestal.glb"),
+      loadOne("./assets/models/evidence_orb.glb"),
+    ]);
+
+    for (const root of [observer, speaker, scaleRig, markerPuck, pedestal, evidenceOrb]) {
+      root.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+    }
+
+    // Observer faces the confidence scale (-Z in Three.js)
+    observer.rotation.y = Math.PI;
+    this.observerGroup.add(observer);
+    this.scaleGroup.add(scaleRig);
+    this.markerGroup.add(markerPuck);
+    this.pedestalGroup.add(pedestal);
+
+    this.speakerLeft.add(speaker.clone());
+    this.speakerRight.add(speaker.clone());
+
+    // Create 6 reusable floating evidence orbs
+    for (let i = 0; i < 6; i++) {
+      const orb = evidenceOrb.clone();
+      orb.visible = false;
+      this.scene.add(orb);
+      this.evidenceOrbs.push(orb);
+    }
+
+    this.ready = true;
+  }
+
+  resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    const w = Math.max(rect.width || 960, 320);
+    const h = Math.max(rect.height || 540, 200);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  _positionBeam(mesh, startVec, endVec) {
+    const mid = startVec.clone().add(endVec).multiplyScalar(0.5);
+    const len = Math.max(startVec.distanceTo(endVec), 0.001);
+    mesh.position.copy(mid);
+    mesh.scale.set(1, 1, len);
+    mesh.lookAt(endVec);
+  }
+
+  update(state, dt = 0.016) {
+    const t = state.t;
+
+    // 1. Move Confidence Marker smoothly along X
+    this.markerGroup.position.set(state.markerX, 0, 0);
+    this.markerGroup.rotation.y = Math.sin(t * 1.4) * 0.08;
+    this.markerLight.position.set(state.markerX, 2.1, 0.3);
+
+    // 2. Move Observer smoothly between Outside pedestal and On-the-line
+    const [ox, oy, oz] = state.observerPos;
+    this.observerGroup.position.set(ox, oy + Math.sin(t * 2.2) * 0.025, oz);
+
+    // Turn observer gently toward active speaker in Ch 5, else face scale
+    let targetYaw = 0;
+    if (state.speechBubble?.speaker === "right") targetYaw = -0.35;
+    else if (state.speechBubble?.speaker === "left") targetYaw = 0.35;
+    this.observerGroup.rotation.y = lerp(this.observerGroup.rotation.y, targetYaw, clamp(dt * 5, 0, 1));
+
+    // 3. Sightlines & Vision Fan (Dusty's iconic triangle!)
+    const origin = new THREE.Vector3(ox, oy + 0.52, oz - 0.18);
+    const leftX = pctToX(state.viewLowPct);
+    const rightX = pctToX(state.viewHighPct);
+    const leftTarget = new THREE.Vector3(leftX, 0.68, 0.05);
+    const rightTarget = new THREE.Vector3(rightX, 0.68, 0.05);
+
+    this._positionBeam(this.leftBeam, origin, leftTarget);
+    this._positionBeam(this.rightBeam, origin, rightTarget);
+
+    // Update fan triangle vertices
+    const fanAttr = this.visionFan.geometry.attributes.position;
+    fanAttr.setXYZ(0, origin.x, origin.y - 0.15, origin.z);
+    fanAttr.setXYZ(1, leftTarget.x, leftTarget.y - 0.15, leftTarget.z);
+    fanAttr.setXYZ(2, rightTarget.x, rightTarget.y - 0.15, rightTarget.z);
+    fanAttr.needsUpdate = true;
+
+    // Visual distinction between Outside (calm teal solid beams) and On-the-line (warm amber-coral narrow tunnel + dashed cues)
+    const beamColor = new THREE.Color("#63D2C6").lerp(new THREE.Color("#E88B5A"), state.onLineFactor);
+    this.leftBeamMat.color.copy(beamColor);
+    this.rightBeamMat.color.copy(beamColor);
+    this.fanMat.color.copy(beamColor);
+    this.fanMat.opacity = lerp(0.18, 0.28, state.onLineFactor);
+
+    // Dashed tunnel indicator for colour-blind secondary pattern cue
+    const dashAttr = this.tunnelDash.geometry.attributes.position;
+    dashAttr.setXYZ(0, origin.x, origin.y + 0.08, origin.z);
+    dashAttr.setXYZ(1, leftTarget.x, leftTarget.y + 0.08, leftTarget.z);
+    dashAttr.setXYZ(2, origin.x, origin.y + 0.08, origin.z);
+    dashAttr.setXYZ(3, rightTarget.x, rightTarget.y + 0.08, rightTarget.z);
+    dashAttr.needsUpdate = true;
+    this.tunnelDash.computeLineDistances();
+    this.tunnelDashMat.opacity = state.onLineFactor * 0.9;
+
+    // 4. Evidence orbs across chapters
+    for (let i = 0; i < this.evidenceOrbs.length; i++) {
+      const orb = this.evidenceOrbs[i];
+      orb.visible = false;
+    }
+
+    // Ch 1: gentle stream of incoming information orbs drifting toward the beam
+    if (t < 14 && this.evidenceOrbs.length >= 4) {
+      for (let i = 0; i < 4; i++) {
+        const orb = this.evidenceOrbs[i];
+        const cycle = ((t * 0.24 + i * 0.25) % 1);
+        orb.visible = true;
+        const startX = -3.2 + i * 2.1;
+        orb.position.set(
+          startX + Math.sin(t + i) * 0.25,
+          2.6 - cycle * 1.45,
+          -3.6 + cycle * 3.4
+        );
+        orb.rotation.set(t * 0.9 + i, t * 1.2, 0);
+        const s = Math.sin(cycle * Math.PI) * 0.85 + 0.15;
+        orb.scale.setScalar(s);
+      }
+    }
+
+    // Ch 2: counter-evidence orb flies in from the left and BOUNCES OFF when On-the-line!
+    this.deflectRing.material.opacity = 0;
+    if (state.bouncePulse >= 0 && this.evidenceOrbs.length >= 1) {
+      const orb = this.evidenceOrbs[0];
+      orb.visible = true;
+      const p = state.bouncePulse;
+      if (state.isOnLine) {
+        // Flies toward observer at markerX, hits shield at p=0.45, rebounds left!
+        if (p < 0.45) {
+          const u = p / 0.45;
+          orb.position.set(lerp(-3.6, state.markerX - 0.75, u), 1.25 + Math.sin(u * Math.PI) * 0.3, 0.45);
+        } else {
+          const u = (p - 0.45) / 0.55;
+          orb.position.set(lerp(state.markerX - 0.75, -3.9, u), 1.25 + Math.sin(u * Math.PI) * 0.9, lerp(0.45, -1.2, u));
+          this.deflectRing.position.set(state.markerX - 0.65, 1.2, 0.48);
+          this.deflectRing.material.opacity = (1 - u) * 0.85;
+          this.deflectRing.scale.setScalar(0.8 + u * 0.7);
+        }
+      } else {
+        // If user toggled "Outside", evidence glides cleanly into the scale instead of bouncing!
+        orb.position.set(lerp(-3.6, 0.2, p), 1.65 - Math.sin(p * Math.PI) * 0.3, lerp(-2.2, 0.0, p));
+      }
+      orb.rotation.set(t * 2, t * 2.5, 0);
+      orb.scale.setScalar(0.95);
+    }
+
+    // Ch 4: Three distinct evidence waves gliding into the scale
+    if (state.evidenceWave >= 0 && this.evidenceOrbs.length >= 3) {
+      const orb = this.evidenceOrbs[state.evidenceWave];
+      orb.visible = true;
+      const p = state.evidenceProgress;
+      const targets = [-1.44, 1.92, 0.64]; // 32%, 74%, 58%
+      const tx = targets[state.evidenceWave];
+      orb.position.set(
+        lerp(tx * 1.15, tx, p),
+        lerp(3.2, 1.35, Math.min(p * 1.4, 1)),
+        lerp(-3.0, 0.0, Math.min(p * 1.3, 1))
+      );
+      orb.rotation.set(t * 1.4, t * 1.8, 0);
+      const fade = p < 0.85 ? 1 : 1 - (p - 0.85) / 0.15;
+      orb.scale.setScalar(1.05 * clamp(fade, 0.01, 1));
+    }
+
+    // 5. Speakers & Speech Bubbles (Ch 5)
+    const sa = state.speakersAlpha;
+    this.speakerLeft.visible = sa > 0.02;
+    this.speakerRight.visible = sa > 0.02;
+    if (sa > 0.02) {
+      const lift = lerp(-1.2, 0, sa);
+      this.speakerLeft.position.y = lift;
+      this.speakerRight.position.y = lift;
+      // Subtle leaning gesture when speaking
+      this.speakerRight.rotation.z = state.speechBubble?.speaker === "right" ? 0.12 : 0;
+      this.speakerLeft.rotation.z = state.speechBubble?.speaker === "left" ? -0.12 : 0;
+    }
+
+    for (const [key, sprite] of Object.entries(this.bubbles)) {
+      sprite.visible = state.speechBubble?.speaker === key;
+    }
+    if (state.speechBubble?.speaker === "observer") {
+      this.bubbles.observer.position.set(ox, oy + 2.25, oz - 0.1);
+    }
+
+    // 6. Camera smoothing + gentle user drag offset
+    const targetCam = new THREE.Vector3(...state.camPos);
+    const targetLook = new THREE.Vector3(...state.camLook);
+
+    if (Math.abs(this.userOrbitX) > 0.001 || Math.abs(this.userOrbitY) > 0.001) {
+      const offset = targetCam.clone().sub(targetLook);
+      const radius = offset.length();
+      const baseTheta = Math.atan2(offset.x, offset.z);
+      const basePhi = Math.acos(clamp(offset.y / radius, -0.95, 0.95));
+      const theta = baseTheta + this.userOrbitX;
+      const phi = clamp(basePhi - this.userOrbitY, 0.35, 1.38);
+      targetCam.set(
+        targetLook.x + radius * Math.sin(phi) * Math.sin(theta),
+        targetLook.y + radius * Math.cos(phi),
+        targetLook.z + radius * Math.sin(phi) * Math.cos(theta)
+      );
+      if (!this.isDragging) {
+        this.userOrbitX *= 0.985;
+        this.userOrbitY *= 0.985;
+      }
+    }
+
+    const alpha = clamp(dt * 4.5, 0.05, 0.35);
+    this.smoothCamPos.lerp(targetCam, alpha);
+    this.smoothCamLook.lerp(targetLook, alpha);
+    this.camera.position.copy(this.smoothCamPos);
+    this.camera.lookAt(this.smoothCamLook);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}
