@@ -285,7 +285,7 @@ def build_scale_rig():
         make_box(f"Leg_{sx}", (0.18, 0.24, 0.62), (sx, 0.0, 0.31), bevel=0.03, mat=mat_beam, smooth=True)
         make_box(f"Foot_{sx}", (0.42, 0.52, 0.06), (sx, 0.0, 0.03), bevel=0.02, mat=mat_beam, smooth=True)
 
-    # Tall vertical end-posts at 0% (X=-4.0) and 100% (X=+4.0) — matching Dusty's diagram ticks!
+    # Tall vertical end-posts at 0% (X=-4.0) and 100% (X=+4.0) — matching the scale boundary ticks
     make_box("EndPost0", (0.16, 0.38, 1.35), (-4.0, 0.0, 0.68), bevel=0.035, mat=mat_post_l, smooth=True)
     make_box("EndPost100", (0.16, 0.38, 1.35), (4.0, 0.0, 0.68), bevel=0.035, mat=mat_post_r, smooth=True)
 

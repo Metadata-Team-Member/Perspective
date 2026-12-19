@@ -121,7 +121,7 @@ export class PerspectiveScene {
       this.speakerRight
     );
 
-    // Pedestal sits outside the confidence bar at Z = +3.75 (Dusty's diagram circle)
+    // Pedestal sits outside the confidence bar at Z = +3.75 (outside vantage circle)
     this.pedestalGroup.position.set(0, 0, 3.75);
 
     // Speakers positioned on left & right of observer for Ch 5
@@ -241,7 +241,7 @@ export class PerspectiveScene {
     this.visionFan = new THREE.Mesh(fanGeo, this.fanMat);
     this.scene.add(this.visionFan);
 
-    // Two crisp sightline beams (matching the two angled lines in Dusty's diagram!)
+    // Two crisp sightline beams (matching the two angled lines in the concept diagram)
     this.leftBeamMat = new THREE.MeshBasicMaterial({
       color: "#63D2C6",
       transparent: true,
@@ -451,7 +451,7 @@ export class PerspectiveScene {
     else if (state.speechBubble?.speaker === "left") targetYaw = 0.35;
     this.observerGroup.rotation.y = lerp(this.observerGroup.rotation.y, targetYaw, clamp(dt * 5, 0, 1));
 
-    // 3. Sightlines & Vision Fan (Dusty's iconic triangle!)
+    // 3. Sightlines & Vision Fan (the full-spectrum sightline triangle)
     const origin = new THREE.Vector3(ox, oy + 0.52, oz - 0.18);
     const leftX = pctToX(state.viewLowPct);
     const rightX = pctToX(state.viewHighPct);
@@ -598,8 +598,3 @@ export class PerspectiveScene {
     this.smoothCamPos.lerp(targetCam, alpha);
     this.smoothCamLook.lerp(targetLook, alpha);
     this.camera.position.copy(this.smoothCamPos);
-    this.camera.lookAt(this.smoothCamLook);
-
-    this.renderer.render(this.scene, this.camera);
-  }
-}
