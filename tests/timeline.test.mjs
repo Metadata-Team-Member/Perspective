@@ -59,3 +59,10 @@ test("marker respects deliberate open gaps and never reaches absolute 0% or 100%
     assert.ok(s.markerX >= -3.2 && s.markerX <= 3.2, "marker crossed into gap at t=" + t + ": " + s.markerX);
   }
 });
+
+test("try-it style override keeps marker within open gaps", () => {
+  const s = evaluateState(40, "outside");
+  assert.ok(s.markerPct >= 5 && s.markerPct <= 95);
+  const forced = evaluateState(40, "on-line");
+  assert.ok(forced.isOnLine);
+});

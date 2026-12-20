@@ -28,8 +28,13 @@ async function boot() {
 
   const modeStoryBtn = document.getElementById("mode-story");
   const modeOutsideBtn = document.getElementById("mode-outside");
-  const modeOnlineBtn = document.getElementById("mode-online");
-  const loadingOverlay = document.getElementById("stage-loading");
+  const modeTryBtn = document.getElementById("mode-try");
+  const tryPanel = document.getElementById("try-it-panel");
+  const trySlider = document.getElementById("try-slider");
+  const tryValue = document.getElementById("try-value");
+  const tryClaim = document.getElementById("try-claim");
+  const captionBox = document.querySelector(".caption-box");
+  if (captionBox) captionBox.setAttribute("aria-live", "polite");
 
   const scene = new PerspectiveScene(canvas);
   scrubber.max = String(DURATION);
@@ -39,7 +44,9 @@ async function boot() {
   const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let currentTime = reducedMotion ? 36 : 0;
   let playing = !reducedMotion;
-  let modeOverride = null; // null | "outside" | "on-line"
+  let modeOverride = null; // null | "outside" | "on-line" | "try"
+  let tryMarkerPct = 50;
+  let tryOnLine = false;
   let lastTs = performance.now();
   scene.reducedMotion = reducedMotion;
   if (reducedMotion) scene.snapNextFrame();
@@ -80,10 +87,25 @@ async function boot() {
     modeStoryBtn.setAttribute("aria-pressed", String(modeOverride === null));
     modeOutsideBtn.setAttribute("aria-pressed", String(modeOverride === "outside"));
     modeOnlineBtn.setAttribute("aria-pressed", String(modeOverride === "on-line"));
+    if (modeTryBtn) modeTryBtn.setAttribute("aria-pressed", String(modeOverride === "try"));
+    if (tryPanel) tryPanel.hidden = modeOverride !== "try";
   }
 
   function renderFrame(dt) {
-    const state = evaluateState(currentTime, modeOverride);
+    let state = evaluateState(currentTime, modeOverride === "try" ? null : modeOverride);
+    if (modeOverride === "try") {
+      state = {
+        ...state,
+        markerPct: tryMarkerPct,
+        markerPctExact: tryMarkerPct,
+        markerX: (tryMarkerPct - 50) * 0.063, // approx mapping
+        onLineFactor: tryOnLine ? 1 : 0,
+        isOnLine: tryOnLine,
+        eventBadge: tryClaim?.value ? "Evaluating: " + tryClaim.value.slice(0, 40) : "Try it — slide your estimate",
+        speechBubble: null,
+      };
+    }
+    scene.update(state, dt);
     scene.update(state, dt);
 
     const scrub = currentTime.toFixed(2);
@@ -164,9 +186,16 @@ async function boot() {
     syncModeButtons();
     renderFrame(0.016);
   });
-  modeOnlineBtn.addEventListener("click", () => {
-    modeOverride = "on-line";
+  modeTryBtn?.addEventListener("click", () => {
+    modeOverride = "try";
+    playing = false;
     syncModeButtons();
+    syncPlayButton();
+    renderFrame(0.016);
+  });
+  trySlider?.addEventListener("input", () => {
+    tryMarkerPct = Number(trySlider.value);
+    if (tryValue) tryValue.textContent = tryMarkerPct + "%";
     renderFrame(0.016);
   });
 
@@ -220,9 +249,13 @@ async function boot() {
   renderFrame(0.016);
 
   function tick(now) {
+    if (document.hidden) {
+      requestAnimationFrame(tick);
+      return;
+    }
     const dt = Math.min((now - lastTs) / 1000, 0.05);
     lastTs = now;
-    if (playing) {
+    if (playing && modeOverride !== "try") {
       currentTime += dt;
       if (currentTime >= DURATION) {
         currentTime = DURATION;
@@ -230,7 +263,10 @@ async function boot() {
         syncPlayButton();
       }
     }
-    renderFrame(dt);
+    // Only render if playing, dragging, or recent mode change; otherwise skip after settle
+    if (playing || scene.isDragging || modeOverride === "try") {
+      renderFrame(dt);
+    }
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);

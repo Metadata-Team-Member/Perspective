@@ -56,7 +56,7 @@ export const CHAPTERS = [
     title: "Healthy, Productive Scepticism",
     start: 80,
     end: 100,
-    caption: "An example of a truth statement would be a Pink Lady apple that looks 100% red; however, upon further investigation we understand that it is actually absorbing other wavelengths of light and reflecting red light. Those open gaps keep 0% and 100% out of reach — leaving you free to discover deeper truths about reality as knowledge grows.",
+    caption: "A Pink Lady apple can look 100% red, yet it only reflects red light. The open gaps before 0% and 100% leave room to discover deeper truths as knowledge grows.",
     defaultMode: "outside",
   },
 ];
@@ -121,10 +121,10 @@ function cameraAt(t) {
   // Chapter 6 finale: ease out of the conversation framing into a slow panoramic sweep
   if (t >= 85) {
     const e = smootherstep(85, DURATION, t);
-    const a = e * 0.5;
+    const a = e * 0.42;
     return [
-      [Math.sin(a) * 3.4, lerp(5.9, 6.4, e), Math.cos(a) * 9.6],
-      [0, 0.68, 1.0],
+      [Math.sin(a) * 3.6, lerp(6.2, 6.8, e), Math.cos(a) * 10.4],
+      [0, 0.72, 1.15],
     ];
   }
   let i = 0;
