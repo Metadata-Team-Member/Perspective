@@ -130,7 +130,7 @@ h1 {
   width: 100%;
   height: 100%;
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
 }
 #stage-canvas:active {
   cursor: grabbing;
@@ -281,11 +281,17 @@ h1 {
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
-.btn:hover,
-.btn:focus-visible {
+.btn:hover {
   border-color: var(--teal);
   background: #223257;
-  outline: none;
+}
+.btn:focus-visible,
+.mode-btn:focus-visible,
+.chapter-pill:focus-visible,
+.home-link:focus-visible,
+#try-slider:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
 }
 .btn-primary {
   background: var(--teal);
@@ -482,4 +488,27 @@ h1 {
   .drag-hint {
     display: none;
   }
+}
+
+/* Try it panel */
+.try-it-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 1.1rem 0.9rem;
+  background: #0e1628;
+  border-top: 1px solid var(--border);
+}
+.try-it-panel[hidden] { display: none; }
+.try-label { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+#try-slider { flex: 1 1 160px; accent-color: var(--teal); }
+.try-value { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3.2rem; color: var(--teal); }
+#try-claim { flex: 1 1 220px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 0.35rem 0.6rem; color: var(--text); font: inherit; }
+#try-claim:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+
+/* Non-colour active chapter indicator */
+.chapter-pill[aria-current="step"]::before {
+  content: "▸ ";
+  color: var(--teal);
 }

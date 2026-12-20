@@ -19,7 +19,7 @@
 <meta property="og:image:alt" content="A 3D observer standing at the Vantage Point, outside a 0% to 100% confidence scale with luminous sightlines spanning the full spectrum.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./css/styles.css">
+<link rel="stylesheet" href="./css/styles.css?v=3">
 </head>
 <body>
 <a class="skip" href="#stage">Skip to the 3D explainer</a>
@@ -40,6 +40,7 @@
     <div class="stage-wrap">
       <canvas id="stage-canvas" aria-label="3D animation showing an observer at the Vantage Point, outside a 0% to 100% confidence scale"></canvas>
       <div id="stage-loading" class="stage-loading">Loading 3D scene…</div>
+      <noscript><p class="stage-loading">JavaScript is required for the interactive 3D explainer. The written explanation below remains available.</p></noscript>
       <div id="event-badge" class="event-badge" aria-live="polite">Observing incoming claims</div>
       <div class="drag-hint">Drag to tilt view</div>
     </div>
@@ -86,9 +87,16 @@
         <button id="mode-story" type="button" class="mode-btn" aria-pressed="true">Story</button>
         <button id="mode-outside" type="button" class="mode-btn" aria-pressed="false">○ Vantage Point</button>
         <button id="mode-online" type="button" class="mode-btn online-btn" aria-pressed="false">▲ On the line</button>
+        <button id="mode-try" type="button" class="mode-btn" aria-pressed="false">Try it</button>
       </div>
     </div>
 
+    <div id="try-it-panel" class="try-it-panel" hidden>
+        <label class="try-label" for="try-slider">Your confidence estimate</label>
+        <input id="try-slider" type="range" min="5" max="95" step="1" value="50">
+        <span id="try-value" class="try-value">50%</span>
+        <input id="try-claim" type="text" placeholder="Optional: type a short claim (stays on this device)" maxlength="80" aria-label="Sample claim">
+      </div>
     <div id="chapter-list" class="chapters" aria-label="Jump to chapter"></div>
   </section>
 
@@ -160,6 +168,6 @@
   <a href="https://home.proteastar.com/">Back to Proteastar home →</a>
 </footer>
 
-<script src="./js/app.js?v=2" defer></script>
+<script src="./js/app.js?v=3" defer></script>
 </body>
 </html>
