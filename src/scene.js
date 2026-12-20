@@ -331,7 +331,7 @@ export class PerspectiveScene {
     dashGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
     this.tunnelDashMat = new THREE.LineDashedMaterial({
       color: "#E88B5A",
-      dashSize: 0.22,
+      dashSize: 0.3,
       gapSize: 0.16,
       transparent: true,
       opacity: 0,
@@ -371,11 +371,11 @@ export class PerspectiveScene {
 
     // Subtle open-gap markers just outside the 0% and 100% ends
     const gapLeft = makeTextSprite("open gap", {
-      fontSize: 18,
-      color: "#A6B7D4",
+      fontSize: 24,
+      color: "#C9D6EC",
       bg: "rgba(15, 22, 41, 0.7)",
-      border: "rgba(166, 183, 212, 0.35)",
-      scale: 0.0042,
+      border: "rgba(166, 183, 212, 0.5)",
+      scale: 0.0048,
       padX: 12,
       padY: 6,
     });
@@ -383,11 +383,11 @@ export class PerspectiveScene {
     this.scene.add(gapLeft);
 
     const gapRight = makeTextSprite("open gap", {
-      fontSize: 18,
-      color: "#A6B7D4",
+      fontSize: 24,
+      color: "#C9D6EC",
       bg: "rgba(15, 22, 41, 0.7)",
-      border: "rgba(166, 183, 212, 0.35)",
-      scale: 0.0042,
+      border: "rgba(166, 183, 212, 0.5)",
+      scale: 0.0048,
       padX: 12,
       padY: 6,
     });
@@ -492,6 +492,7 @@ export class PerspectiveScene {
     }
 
     for (const root of [observer, speaker, scaleRig, markerPuck, pedestal, evidenceOrb]) {
+      if (!root) continue;
       root.traverse((obj) => {
         if (obj.isMesh) {
           obj.castShadow = true;
@@ -501,19 +502,23 @@ export class PerspectiveScene {
     }
 
     // Observer faces the confidence scale (-Z in Three.js)
-    observer.rotation.y = Math.PI;
-    this.observerGroup.add(observer);
-    this.scaleGroup.add(scaleRig);
-    this.markerGroup.add(markerPuck);
-    this.pedestalGroup.add(pedestal);
+    if (observer) {
+      observer.rotation.y = Math.PI;
+      this.observerGroup.add(observer);
+    }
+    if (scaleRig) this.scaleGroup.add(scaleRig);
+    if (markerPuck) this.markerGroup.add(markerPuck);
+    if (pedestal) this.pedestalGroup.add(pedestal);
 
-    this.speakerLeft.add(speaker.clone());
-    this.speakerRight.add(speaker.clone());
+    if (speaker) {
+      this.speakerLeft.add(speaker.clone());
+      this.speakerRight.add(speaker.clone());
+    }
     makeFadeable(this.speakerLeft);
     makeFadeable(this.speakerRight);
 
     // Create 6 reusable floating evidence orbs
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; evidenceOrb && i < 6; i++) {
       const orb = evidenceOrb.clone();
       orb.visible = false;
       this.scene.add(orb);
@@ -551,22 +556,20 @@ export class PerspectiveScene {
     this.scene.add(this.appleGroup);
 
     // Simple light rays (incoming white, reflecting red)
-    this.rayIn = new THREE.ArrowHelper(
-      new THREE.Vector3(0.3, -0.4, 0.6).normalize(),
-      new THREE.Vector3(-1.8, 2.6, -0.4),
-      1.4,
-      0xffffff,
-      0.12,
-      0.08
-    );
-    this.rayOut = new THREE.ArrowHelper(
-      new THREE.Vector3(0.1, -0.2, 0.9).normalize(),
-      new THREE.Vector3(0.15, 1.95, -0.9),
-      1.1,
-      0xff6b6b,
-      0.12,
-      0.08
-    );
+    // White light arrives from the upper left and lands on the apple;
+    // only red light reflects back, down toward the viewer.
+    const appleCentre = new THREE.Vector3(0, 1.8, -1.2);
+    const inStart = new THREE.Vector3(-1.9, 3.0, -0.3);
+    const inDir = appleCentre.clone().sub(inStart).normalize();
+    const inLen = appleCentre.distanceTo(inStart) - 0.4;
+    this.rayIn = new THREE.ArrowHelper(inDir, inStart, inLen, 0xffffff, 0.26, 0.16);
+    const outStart = appleCentre.clone().add(new THREE.Vector3(0.22, -0.12, 0.3));
+    const outDir = new THREE.Vector3(0.55, -0.45, 1).normalize();
+    this.rayOut = new THREE.ArrowHelper(outDir, outStart, 1.5, 0xff5a4e, 0.26, 0.16);
+    for (const ray of [this.rayIn, this.rayOut]) {
+      ray.line.material.linewidth = 2;
+      ray.traverse((o) => { if (o.material) { o.material.depthTest = false; o.material.transparent = true; } o.renderOrder = 5; });
+    }
     this.rayIn.visible = false;
     this.rayOut.visible = false;
     this.scene.add(this.rayIn, this.rayOut);
@@ -580,6 +583,15 @@ export class PerspectiveScene {
     const h = Math.max(rect.height || 540, 200);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // Keep roughly the desktop horizontal field of view on narrow (phone) stages so
+    // side speech bubbles and the 0%/100% posts never clip off the left or right edge.
+    const refAspect = 16 / 9;
+    if (w / h < refAspect) {
+      const halfH = Math.atan(Math.tan(THREE.MathUtils.degToRad(20)) * refAspect / (w / h));
+      this.camera.fov = Math.min(62, THREE.MathUtils.radToDeg(halfH) * 2);
+    } else {
+      this.camera.fov = 40;
+    }
     this.camera.updateProjectionMatrix();
   }
 
@@ -658,7 +670,18 @@ export class PerspectiveScene {
     this.leftBeamMat.color.copy(beamColor);
     this.rightBeamMat.color.copy(beamColor);
     this.fanMat.color.copy(beamColor);
-    this.fanMat.opacity = lerp(0.18, 0.28, stance);
+    this.fanMat.opacity = lerp(0.18, 0.34, stance);
+    // On the line, draw the narrow tunnel and its dashed cue over the observer's body
+    // so the narrowed view stays readable from behind.
+    const overlay = stance > 0.5;
+    for (const m of [this.leftBeamMat, this.rightBeamMat, this.fanMat, this.tunnelDashMat]) {
+      if (m.depthTest === overlay) { m.depthTest = !overlay; m.needsUpdate = true; }
+    }
+    const order = overlay ? 6 : 0;
+    this.leftBeam.renderOrder = order;
+    this.rightBeam.renderOrder = order;
+    this.visionFan.renderOrder = order;
+    this.tunnelDash.renderOrder = order + 1;
 
     // Dashed tunnel indicator for colour-blind secondary pattern cue
     const dashAttr = this.tunnelDash.geometry.attributes.position;
@@ -786,7 +809,7 @@ export class PerspectiveScene {
 
     // Adapt speech bubble positions on narrow viewports to avoid left-edge clipping
     const aspect = this.camera.aspect;
-    if (aspect < 1.2) {
+    if (aspect < 1.45) {
       this.bubbles.left.position.x = -1.85;
       this.bubbles.right.position.x = 1.85;
     } else {

@@ -1,4 +1,4 @@
-import { CHAPTERS, DURATION, evaluateState } from "./timeline.js";
+import { CHAPTERS, DURATION, evaluateState, pctToBarX } from "./timeline.js";
 import { PerspectiveScene } from "./scene.js";
 
 function formatTime(sec) {
@@ -28,6 +28,8 @@ async function boot() {
 
   const modeStoryBtn = document.getElementById("mode-story");
   const modeOutsideBtn = document.getElementById("mode-outside");
+  const modeOnlineBtn = document.getElementById("mode-online");
+  const loadingOverlay = document.getElementById("stage-loading");
   const modeTryBtn = document.getElementById("mode-try");
   const tryPanel = document.getElementById("try-it-panel");
   const trySlider = document.getElementById("try-slider");
@@ -85,8 +87,8 @@ async function boot() {
 
   function syncModeButtons() {
     modeStoryBtn.setAttribute("aria-pressed", String(modeOverride === null));
-    modeOutsideBtn.setAttribute("aria-pressed", String(modeOverride === "outside"));
-    modeOnlineBtn.setAttribute("aria-pressed", String(modeOverride === "on-line"));
+    modeOutsideBtn.setAttribute("aria-pressed", String(modeOverride === "outside" || (modeOverride === "try" && !tryOnLine)));
+    modeOnlineBtn.setAttribute("aria-pressed", String(modeOverride === "on-line" || (modeOverride === "try" && tryOnLine)));
     if (modeTryBtn) modeTryBtn.setAttribute("aria-pressed", String(modeOverride === "try"));
     if (tryPanel) tryPanel.hidden = modeOverride !== "try";
   }
@@ -98,14 +100,13 @@ async function boot() {
         ...state,
         markerPct: tryMarkerPct,
         markerPctExact: tryMarkerPct,
-        markerX: (tryMarkerPct - 50) * 0.063, // approx mapping
+        markerX: pctToBarX(tryMarkerPct),
         onLineFactor: tryOnLine ? 1 : 0,
         isOnLine: tryOnLine,
         eventBadge: tryClaim?.value ? "Evaluating: " + tryClaim.value.slice(0, 40) : "Try it — slide your estimate",
         speechBubble: null,
       };
     }
-    scene.update(state, dt);
     scene.update(state, dt);
 
     const scrub = currentTime.toFixed(2);
@@ -177,12 +178,33 @@ async function boot() {
   });
 
   modeStoryBtn.addEventListener("click", () => {
+    if (modeOverride === "try" && !reducedMotion && currentTime < DURATION - 0.1) {
+      playing = true;
+      syncPlayButton();
+    }
     modeOverride = null;
     syncModeButtons();
     renderFrame(0.016);
   });
   modeOutsideBtn.addEventListener("click", () => {
+    if (modeOverride === "try") {
+      tryOnLine = false;
+      syncModeButtons();
+      renderFrame(0.016);
+      return;
+    }
     modeOverride = "outside";
+    syncModeButtons();
+    renderFrame(0.016);
+  });
+  modeOnlineBtn.addEventListener("click", () => {
+    if (modeOverride === "try") {
+      tryOnLine = true;
+      syncModeButtons();
+      renderFrame(0.016);
+      return;
+    }
+    modeOverride = "on-line";
     syncModeButtons();
     renderFrame(0.016);
   });
@@ -213,7 +235,8 @@ async function boot() {
         renderFrame(0.016);
       }
     } else if (e.key === "m" || e.key === "M") {
-      modeOverride = modeOverride === "on-line" ? "outside" : "on-line";
+      if (modeOverride === "try") tryOnLine = !tryOnLine;
+      else modeOverride = modeOverride === "on-line" ? "outside" : "on-line";
       syncModeButtons();
       renderFrame(0.016);
     }
@@ -248,6 +271,16 @@ async function boot() {
   syncModeButtons();
   renderFrame(0.016);
 
+  let settleUntil = 0;
+  const origRenderFrame = renderFrame;
+  renderFrame = function (dt) {
+    origRenderFrame(dt);
+    settleUntil = performance.now() + 3000; // keep easing camera/stance after a paused change
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) settleUntil = performance.now() + 3000;
+  });
+
   function tick(now) {
     if (document.hidden) {
       requestAnimationFrame(tick);
@@ -264,7 +297,7 @@ async function boot() {
       }
     }
     // Only render if playing, dragging, or recent mode change; otherwise skip after settle
-    if (playing || scene.isDragging || modeOverride === "try") {
+    if (playing || scene.isDragging || modeOverride === "try" || now < settleUntil) {
       renderFrame(dt);
     }
     requestAnimationFrame(tick);

@@ -281,16 +281,17 @@ h1 {
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
+.btn:hover {
+  border-color: var(--teal);
+  background: #223257;
+}
 .btn:focus-visible,
 .mode-btn:focus-visible,
 .chapter-pill:focus-visible,
-.home-link:focus-visible {
+.home-link:focus-visible,
+#try-slider:focus-visible {
   outline: 2px solid var(--teal);
   outline-offset: 2px;
-}
-  border-color: var(--teal);
-  background: #223257;
-  outline: none;
 }
 .btn-primary {
   background: var(--teal);

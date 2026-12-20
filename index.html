@@ -39,6 +39,7 @@
   <section class="stage-card" aria-label="Interactive 3D explainer">
     <div class="stage-wrap">
       <canvas id="stage-canvas" aria-label="3D animation showing an observer at the Vantage Point, outside a 0% to 100% confidence scale"></canvas>
+      <div id="stage-loading" class="stage-loading">Loading 3D scene…</div>
       <noscript><p class="stage-loading">JavaScript is required for the interactive 3D explainer. The written explanation below remains available.</p></noscript>
       <div id="event-badge" class="event-badge" aria-live="polite">Observing incoming claims</div>
       <div class="drag-hint">Drag to tilt view</div>
@@ -96,6 +97,7 @@
         <span id="try-value" class="try-value">50%</span>
         <input id="try-claim" type="text" placeholder="Optional: type a short claim (stays on this device)" maxlength="80" aria-label="Sample claim">
       </div>
+    <div id="chapter-list" class="chapters" aria-label="Jump to chapter"></div>
   </section>
 
   <section class="content-section" aria-labelledby="how-it-works">
